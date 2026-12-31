@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
 import com.git.note.ui.screen.font.FontSettingsDestination
+import com.git.note.ui.screen.git.GitSettingsDestination
 import com.git.note.ui.screen.toolbar.ToolbarSettingsDestination
 import org.koin.compose.koinInject
 
@@ -34,6 +35,7 @@ fun rememberSettingsActions(coordinator: SettingsCoordinator): SettingsActions {
             onBack = { navigator.navigateBack() },
             onOpenToolbarSettings = { navigator.navigateTo(ToolbarSettingsDestination) },
             onOpenFontSettings = { navigator.navigateTo(FontSettingsDestination) },
+            onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination) },
             onShowAbout = coordinator::showAbout,
             onDismissAbout = coordinator::dismissAbout
         )

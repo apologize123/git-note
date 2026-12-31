@@ -7,6 +7,12 @@ import com.git.note.ui.screen.editor.rememberEditorCoordinator
 import com.git.note.ui.screen.font.FontSettingsDestination
 import com.git.note.ui.screen.font.FontSettingsRoute
 import com.git.note.ui.screen.font.rememberFontSettingsCoordinator
+import com.git.note.ui.screen.git.GitConflictDestination
+import com.git.note.ui.screen.git.GitConflictRoute
+import com.git.note.ui.screen.git.GitSettingsDestination
+import com.git.note.ui.screen.git.GitSettingsRoute
+import com.git.note.ui.screen.git.rememberGitConflictCoordinator
+import com.git.note.ui.screen.git.rememberGitSettingsCoordinator
 import com.git.note.ui.screen.notes.NotesDestination
 import com.git.note.ui.screen.notes.NotesRoute
 import com.git.note.ui.screen.notes.rememberNotesCoordinator
@@ -64,6 +70,20 @@ val navigationModule = module {
     navigation<FontSettingsDestination> { router ->
         FontSettingsRoute(
             coordinator = rememberFontSettingsCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<GitSettingsDestination> { router ->
+        GitSettingsRoute(
+            coordinator = rememberGitSettingsCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<GitConflictDestination> { router ->
+        GitConflictRoute(
+            coordinator = rememberGitConflictCoordinator(
                 koinViewModel(parameters = { parametersOf(router) })
             )
         )

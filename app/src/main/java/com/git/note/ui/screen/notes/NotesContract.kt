@@ -3,6 +3,7 @@ package com.git.note.ui.screen.notes
 import androidx.navigation3.runtime.NavKey
 import com.git.note.data.Note
 import com.git.note.data.NoteFolder
+import com.git.note.data.git.GitSyncStatus
 import kotlinx.serialization.Serializable
 
 /**
@@ -35,6 +36,9 @@ data class NoteOpenRequest(
     val startInEdit: Boolean = false
 )
 
+/** 顶栏同步按钮触发的导航目标 */
+enum class SyncNavTarget { GIT_SETTINGS, GIT_CONFLICT }
+
 /**
  * UI State that represents NotesScreen
  **/
@@ -49,7 +53,11 @@ data class NotesState(
     val message: String? = null,
     val folderDialog: FolderDialog? = null,
     /** 待打开的笔记（如新建笔记后直接进入编辑器） */
-    val pendingOpen: NoteOpenRequest? = null
+    val pendingOpen: NoteOpenRequest? = null,
+    /** Git 同步状态（用于顶栏同步按钮的多状态展示） */
+    val gitStatus: GitSyncStatus = GitSyncStatus(),
+    /** 顶栏同步按钮触发的待处理跳转（配置页 / 冲突页） */
+    val pendingSyncNav: SyncNavTarget? = null
 )
 
 /**
@@ -58,6 +66,11 @@ data class NotesState(
  **/
 data class NotesActions(
     val onOpenSettings: () -> Unit = {},
+    /** 顶栏同步按钮：一键同步 / 跳转 Git 配置 / 跳转冲突解决 */
+    val onSyncClick: () -> Unit = {},
+    val onSyncNavHandled: () -> Unit = {},
+    val onOpenGitSettings: () -> Unit = {},
+    val onOpenGitConflict: () -> Unit = {},
     val onOpenNotes: () -> Unit = {},
     /** 选择文件夹；null 表示「全部笔记」 */
     val onSelectFolder: (String?) -> Unit = {},

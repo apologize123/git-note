@@ -21,6 +21,10 @@ class NotesCoordinator(
 
     fun onRefresh() = viewModel.refresh()
 
+    fun onSyncClick() = viewModel.onSyncClick()
+
+    fun onSyncNavHandled() = viewModel.pendingSyncNavHandled()
+
     fun onRequestCreateFolder() = viewModel.requestCreateFolder()
 
     fun onRequestRenameFolder(folder: String) = viewModel.requestRenameFolder(folder)

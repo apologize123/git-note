@@ -35,6 +35,18 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        resources {
+            // JGit and its SLF4J binding ship license/notice files that collide at merge time.
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+            )
+        }
+    }
 }
 
 dependencies {
@@ -66,6 +78,10 @@ dependencies {
     implementation(libs.multiplatform.markdown.renderer.m3)
     implementation(libs.multiplatform.markdown.renderer.coil3)
     implementation(libs.reorderable)
+
+    implementation(libs.jgit)
+    implementation(libs.slf4j.nop)
+    implementation(libs.androidx.work.runtime)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

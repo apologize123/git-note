@@ -4,16 +4,23 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.git.note.data.NoteRepository
+import com.git.note.data.git.GitSyncManager
+import com.git.note.data.git.GitSyncPhase
+import com.git.note.data.git.NoteChangeNotifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class NotesViewModel(
     savedStateHandle: SavedStateHandle,
     val router: NotesDestination,
-    private val noteRepository: NoteRepository
+    private val noteRepository: NoteRepository,
+    noteChangeNotifier: NoteChangeNotifier,
+    private val gitSyncManager: GitSyncManager
 ) : ViewModel() {
 
     private val _stateFlow: MutableStateFlow<NotesState> = MutableStateFlow(NotesState())
@@ -22,6 +29,68 @@ class NotesViewModel(
 
     init {
         refresh()
+        // Git 同步/合并/采用远端等操作改动笔记文件后，自动刷新列表
+        noteChangeNotifier.changes
+            .onEach { refresh() }
+            .launchIn(viewModelScope)
+        // 顶栏同步按钮实时反映 Git 状态：未配置 / 未同步 / 已同步 / 同步中 / 冲突 / 等待选择 / 失败
+        gitSyncManager.statusFlow
+            .onEach { status -> _stateFlow.update { it.copy(gitStatus = status) } }
+            .launchIn(viewModelScope)
+        viewModelScope.launch { gitSyncManager.refreshStatus() }
+    }
+
+    /**
+     * 顶栏同步按钮点击：
+     * - 未配置 → 打开 Git 配置页；
+     * - 有冲突 → 直接进入冲突解决页；
+     * - 历史无关等待选择 → 打开 Git 配置页选择采用远端 / 以本地为准；
+     * - 同步中 → 忽略；
+     * - 其他（未同步 / 已同步 / 上次失败）→ 一键同步。
+     */
+    fun onSyncClick() {
+        val status = _stateFlow.value.gitStatus
+        when (status.phase) {
+            GitSyncPhase.NOT_CONFIGURED ->
+                _stateFlow.update { it.copy(pendingSyncNav = SyncNavTarget.GIT_SETTINGS) }
+            GitSyncPhase.CONFLICT ->
+                _stateFlow.update { it.copy(pendingSyncNav = SyncNavTarget.GIT_CONFLICT) }
+            GitSyncPhase.UNRELATED_HISTORIES ->
+                _stateFlow.update { it.copy(pendingSyncNav = SyncNavTarget.GIT_SETTINGS) }
+            GitSyncPhase.SYNCING -> Unit
+            else -> syncNow()
+        }
+    }
+
+    private fun syncNow() {
+        viewModelScope.launch {
+            val result = gitSyncManager.sync()
+            val status = gitSyncManager.statusFlow.value
+            val message = result.fold(
+                onSuccess = {
+                    when (status.phase) {
+                        GitSyncPhase.CONFLICT -> "有 ${status.conflictCount} 个冲突待解决"
+                        GitSyncPhase.UNRELATED_HISTORIES -> GitSyncManager.UNRELATED_MESSAGE
+                        else -> status.lastMessage ?: "同步完成"
+                    }
+                },
+                onFailure = { status.error ?: it.message ?: "同步失败" }
+            )
+            _stateFlow.update { state ->
+                state.copy(
+                    message = message,
+                    pendingSyncNav = when (status.phase) {
+                        GitSyncPhase.CONFLICT -> SyncNavTarget.GIT_CONFLICT
+                        GitSyncPhase.UNRELATED_HISTORIES -> SyncNavTarget.GIT_SETTINGS
+                        else -> state.pendingSyncNav
+                    }
+                )
+            }
+        }
+    }
+
+    fun pendingSyncNavHandled() {
+        _stateFlow.update { it.copy(pendingSyncNav = null) }
     }
 
     /** 重新读取文件夹和当前文件夹下的笔记列表 */
@@ -32,6 +101,8 @@ class NotesViewModel(
             val folders = noteRepository.getFolders()
             val notes = noteRepository.getNotes(selectedFolder)
             _stateFlow.update { it.copy(folders = folders, notes = notes, isLoading = false) }
+            // 笔记文件可能已变化（新建/编辑/重命名/删除），重新计算 Git 是否有未提交修改
+            gitSyncManager.refreshStatus()
         }
     }
 

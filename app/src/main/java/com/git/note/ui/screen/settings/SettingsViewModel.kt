@@ -5,11 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.git.note.data.AppAboutProvider
 import com.git.note.data.EditorPreferences
+import com.git.note.data.git.GitSyncManager
 import com.git.note.ui.screen.editor.components.MarkdownAction
 import com.git.note.ui.screen.editor.components.resolveToolbarOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -17,7 +20,8 @@ class SettingsViewModel(
     savedStateHandle: SavedStateHandle,
     val router: SettingsDestination,
     private val editorPreferences: EditorPreferences,
-    private val appAboutProvider: AppAboutProvider
+    private val appAboutProvider: AppAboutProvider,
+    private val gitSyncManager: GitSyncManager
 ) : ViewModel() {
 
     private val _stateFlow: MutableStateFlow<SettingsState> = MutableStateFlow(
@@ -40,6 +44,10 @@ class SettingsViewModel(
                 }
             }
         }
+        gitSyncManager.statusFlow
+            .onEach { status -> _stateFlow.update { it.copy(gitStatus = status) } }
+            .launchIn(viewModelScope)
+        viewModelScope.launch { gitSyncManager.refreshStatus() }
     }
 
     fun showAbout() {

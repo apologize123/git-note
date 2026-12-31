@@ -1,6 +1,8 @@
 package com.git.note.data
 
+import com.git.note.data.git.RepoLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -17,7 +19,10 @@ import java.io.File
  *     └── 购物清单.md
  * ```
  */
-class NoteRepository(private val rootDir: File) {
+class NoteRepository(
+    private val rootDir: File,
+    private val repoLock: RepoLock = RepoLock()
+) {
 
     private val notesRoot: File
         get() = rootDir.also { it.mkdirs() }
@@ -39,6 +44,7 @@ class NoteRepository(private val rootDir: File) {
     suspend fun getNotes(folder: String?): List<Note> = withContext(Dispatchers.IO) {
         val files = if (folder == null) {
             notesRoot.walkTopDown()
+                .onEnter { !it.name.startsWith(".") }
                 .filter { it.isFile && it.isMarkdown() && !it.name.startsWith(".") }
                 .toList()
         } else {
@@ -114,30 +120,44 @@ class NoteRepository(private val rootDir: File) {
         }
     }
 
-    /** 保存单篇笔记内容（覆盖写入 UTF-8）。 */
-    suspend fun saveNote(relativePath: String, content: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val file = resolveNoteFile(relativePath)
-            check(file.parentFile?.isDirectory == true) { "笔记所在文件夹不存在" }
-            file.writeText(content)
+    /**
+     * 保存单篇笔记内容（覆盖写入 UTF-8）。
+     * 与 Git 同步共享 [RepoLock]，并采用「同目录临时文件 + 原子 rename」避免写到一半被同步读取。
+     */
+    suspend fun saveNote(relativePath: String, content: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            repoLock.mutex.withLock {
+                runCatching {
+                    val file = resolveNoteFile(relativePath)
+                    check(file.parentFile?.isDirectory == true) { "笔记所在文件夹不存在" }
+                    val temp = File(file.parentFile, ".${file.name}.tmp")
+                    temp.writeText(content)
+                    if (!temp.renameTo(file)) {
+                        file.writeText(content)
+                        temp.delete()
+                    }
+                }
+            }
         }
-    }
 
     /**
      * 按内容推导的标题重命名笔记文件（保持所在文件夹不变），返回新的相对路径。
      * 文件名与 [title] 一致时不做任何操作，直接返回原路径。
      */
-    suspend fun renameNoteByTitle(relativePath: String, title: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val source = resolveNoteFile(relativePath)
-            check(source.isFile) { "笔记不存在" }
-            val dir = source.parentFile ?: error("笔记所在文件夹不存在")
-            if (source.nameWithoutExtension == title) return@runCatching relativePath
-            val target = uniqueNoteFile(dir, title)
-            check(source.renameTo(target)) { "重命名笔记失败" }
-            target.relativeTo(notesRoot).path
+    suspend fun renameNoteByTitle(relativePath: String, title: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            repoLock.mutex.withLock {
+                runCatching {
+                    val source = resolveNoteFile(relativePath)
+                    check(source.isFile) { "笔记不存在" }
+                    val dir = source.parentFile ?: error("笔记所在文件夹不存在")
+                    if (source.nameWithoutExtension == title) return@runCatching relativePath
+                    val target = uniqueNoteFile(dir, title)
+                    check(source.renameTo(target)) { "重命名笔记失败" }
+                    target.relativeTo(notesRoot).path
+                }
+            }
         }
-    }
 
     /** 同目录下不冲突的笔记文件（标题重复时追加 " (2)"、" (3)"…）。 */
     private fun uniqueNoteFile(dir: File, title: String): File {

@@ -9,6 +9,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
 import com.git.note.ui.screen.editor.EditorDestination
+import com.git.note.ui.screen.git.GitConflictDestination
+import com.git.note.ui.screen.git.GitSettingsDestination
 import com.git.note.ui.screen.settings.SettingsDestination
 import org.koin.compose.koinInject
 
@@ -35,6 +37,16 @@ fun NotesRoute(
         actions.onPendingOpenHandled()
     }
 
+    // 顶栏同步按钮触发的跳转（Git 配置页 / 冲突解决页）
+    LaunchedEffect(uiState.pendingSyncNav) {
+        when (uiState.pendingSyncNav) {
+            SyncNavTarget.GIT_SETTINGS -> actions.onOpenGitSettings()
+            SyncNavTarget.GIT_CONFLICT -> actions.onOpenGitConflict()
+            null -> return@LaunchedEffect
+        }
+        actions.onSyncNavHandled()
+    }
+
     // UI Rendering
     NotesScreen(uiState, actions)
 }
@@ -48,6 +60,10 @@ fun rememberNotesActions(coordinator: NotesCoordinator): NotesActions {
         NotesActions(
             onOpenNotes = { navigator.navigateTo(NotesDestination) },
             onOpenSettings = { navigator.navigateTo(SettingsDestination) },
+            onSyncClick = coordinator::onSyncClick,
+            onSyncNavHandled = coordinator::onSyncNavHandled,
+            onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination) },
+            onOpenGitConflict = { navigator.navigateTo(GitConflictDestination) },
             onSelectFolder = coordinator::onSelectFolder,
             onAddNote = coordinator::onAddNote,
             onOpenNote = { relativePath -> navigator.navigateTo(EditorDestination(relativePath)) },

@@ -16,11 +16,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SyncLock
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SyncDisabled
+import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -47,6 +52,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.git.note.data.Note
 import com.git.note.data.NoteFolder
+import com.git.note.data.git.GitSyncPhase
+import com.git.note.data.git.GitSyncStatus
+import androidx.compose.material3.LinearProgressIndicator
 import com.git.note.ui.screen.notes.components.FolderDialogHost
 import com.git.note.ui.screen.notes.components.NotesDrawer
 import com.git.note.ui.theme.GitnoteTheme
@@ -93,14 +101,15 @@ fun NotesScreen(
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = state.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
+                Column {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = state.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(
@@ -109,21 +118,23 @@ fun NotesScreen(
                             )
                         }
                     },
-                    actions = {
-                        IconButton(onClick = actions.onOpenSettings) {
-                            Icon(
-                                imageVector = Icons.Default.SyncLock,
-                                contentDescription = "同步"
+                        actions = {
+                            SyncStatusIconButton(
+                                status = state.gitStatus,
+                                onClick = actions.onSyncClick
                             )
+                            IconButton(onClick = actions.onOpenSettings) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "设置"
+                                )
+                            }
                         }
-                        IconButton(onClick = actions.onOpenSettings) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "设置"
-                            )
-                        }
+                    )
+                    if (state.gitStatus.configured && state.gitStatus.phase == GitSyncPhase.SYNCING) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                )
+                }
             },
             floatingActionButton = {
                 FloatingActionButton(onClick = actions.onAddNote) {
@@ -274,6 +285,87 @@ private fun NoteListItem(
 private fun formatTime(timeMillis: Long): String {
     val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     return remember(timeMillis) { formatter.format(Date(timeMillis)) }
+}
+
+/**
+ * 顶栏同步按钮：根据 Git 同步状态展示不同图标、颜色与角标。
+ * - 未配置：SyncDisabled 灰色
+ * - 未同步（已配置但从未同步）：Sync 灰色
+ * - 同步中：进度圈
+ * - 已同步：CloudDone 主色
+ * - 有冲突：SyncProblem 错误色 + 冲突数量角标
+ * - 历史无关等待选择：SyncProblem 错误色 + 小圆点
+ * - 同步失败：SyncProblem 错误色 + 小圆点
+ */
+@Composable
+private fun SyncStatusIconButton(
+    status: GitSyncStatus,
+    onClick: () -> Unit
+) {
+    val unsynced = status.phase == GitSyncPhase.IDLE &&
+        (status.dirty || status.ahead > 0 || status.lastSyncAt == null)
+    val contentDescription = when {
+        !status.configured -> "Git 同步未配置"
+        status.phase == GitSyncPhase.SYNCING -> "正在同步"
+        status.phase == GitSyncPhase.CONFLICT -> "有 ${status.conflictCount} 个冲突待解决"
+        status.phase == GitSyncPhase.UNRELATED_HISTORIES -> "本地与远端历史无关，等待选择"
+        status.phase == GitSyncPhase.ERROR -> "同步失败${status.error?.let { "：$it" }.orEmpty()}"
+        unsynced && status.dirty -> "有未同步的修改"
+        unsynced && status.ahead > 0 -> "有 ${status.ahead} 个本地提交待推送"
+        unsynced -> "未同步"
+        else -> "已同步"
+    }
+
+    IconButton(onClick = onClick) {
+        if (status.configured && status.phase == GitSyncPhase.SYNCING) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp
+            )
+            return@IconButton
+        }
+
+        val showBadge = status.configured && (
+            (status.phase == GitSyncPhase.CONFLICT && status.conflictCount > 0) ||
+                status.phase == GitSyncPhase.UNRELATED_HISTORIES ||
+                status.phase == GitSyncPhase.ERROR ||
+                (unsynced && (status.dirty || status.ahead > 0))
+            )
+        BadgedBox(
+            badge = {
+                if (showBadge) {
+                    if (status.phase == GitSyncPhase.CONFLICT && status.conflictCount > 0) {
+                        Badge { Text(status.conflictCount.toString()) }
+                    } else {
+                        Badge()
+                    }
+                }
+            }
+        ) {
+            val icon = when {
+                !status.configured -> Icons.Default.SyncDisabled
+                status.phase == GitSyncPhase.CONFLICT ||
+                    status.phase == GitSyncPhase.UNRELATED_HISTORIES ||
+                    status.phase == GitSyncPhase.ERROR -> Icons.Default.SyncProblem
+                status.phase == GitSyncPhase.IDLE && !unsynced -> Icons.Default.CloudDone
+                else -> Icons.Default.Sync
+            }
+            val tint = when {
+                !status.configured -> MaterialTheme.colorScheme.onSurfaceVariant
+                status.phase == GitSyncPhase.ERROR ||
+                    status.phase == GitSyncPhase.UNRELATED_HISTORIES ||
+                    status.phase == GitSyncPhase.CONFLICT -> MaterialTheme.colorScheme.error
+                status.phase == GitSyncPhase.IDLE && !unsynced -> MaterialTheme.colorScheme.primary
+                unsynced -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint
+            )
+        }
+    }
 }
 
 @Composable

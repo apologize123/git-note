@@ -4,6 +4,12 @@ import com.git.note.data.AppAboutProvider
 import com.git.note.data.EditorPreferences
 import com.git.note.data.NoteImageStore
 import com.git.note.data.NoteRepository
+import com.git.note.data.git.GitManager
+import com.git.note.data.git.GitPreferences
+import com.git.note.data.git.GitSyncManager
+import com.git.note.data.git.NoteChangeNotifier
+import com.git.note.data.git.RepoLock
+import kotlinx.coroutines.Dispatchers
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 import java.io.File
@@ -14,12 +20,28 @@ import java.io.File
 val appModule = module {
     single { EditorPreferences(context = androidContext()) }
     single { AppAboutProvider(context = androidContext()) }
-    // 笔记与文件夹只保存在 app 内部私有目录 filesDir/notes 下
-    single { NoteRepository(rootDir = File(androidContext().filesDir, "notes")) }
+    single { RepoLock() }
+    single { NoteChangeNotifier() }
+    // 笔记与文件夹只保存在 app 内部私有目录 filesDir/notes 下；.git 也位于该目录
+    single { File(androidContext().filesDir, "notes") }
+    single { NoteRepository(rootDir = get(), repoLock = get()) }
     single {
         NoteImageStore(
-            rootDir = File(androidContext().filesDir, "notes"),
+            rootDir = get(),
             contentResolver = androidContext().contentResolver
+        )
+    }
+
+    // ---- Git 同步 ----
+    single { GitManager(rootDir = get<File>()) }
+    single { GitPreferences(context = androidContext()) }
+    single {
+        GitSyncManager(
+            git = get(),
+            credentials = get(),
+            repoLock = get(),
+            noteChangeNotifier = get(),
+            io = Dispatchers.IO
         )
     }
 }

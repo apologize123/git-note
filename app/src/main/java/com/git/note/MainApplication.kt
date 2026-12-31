@@ -1,6 +1,7 @@
 package com.git.note
 
 import android.app.Application
+import com.git.note.data.sync.SyncScheduler
 import com.git.note.di.appModule
 import com.git.note.di.navigationModule
 import com.git.note.di.viewModelModule
@@ -17,5 +18,7 @@ class MainApplication : Application() {
             androidContext(this@MainApplication)
             modules(appModule, viewModelModule, navigationModule)
         }
+        // 周期后台同步：未配置远程仓库或等待用户处理冲突时为无操作
+        SyncScheduler.schedulePeriodic(this)
     }
 }

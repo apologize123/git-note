@@ -32,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.git.note.data.AppAboutInfo
+import com.git.note.data.git.GitAuthType
+import com.git.note.data.git.GitSyncPhase
+import com.git.note.data.git.GitSyncStatus
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +85,11 @@ fun SettingsScreen(
                 onClick = actions.onOpenFontSettings
             )
             SettingsEntryCard(
+                title = "Git 同步",
+                subtitle = gitSummary(state.gitStatus),
+                onClick = actions.onOpenGitSettings
+            )
+            SettingsEntryCard(
                 title = "关于",
                 subtitle = state.aboutInfo?.let { "版本 ${it.versionText} · 查看应用信息、功能与技术栈" }
                     ?: "查看应用信息、功能与技术栈",
@@ -89,6 +97,27 @@ fun SettingsScreen(
             )
         }
     }
+}
+
+private fun gitSummary(sync: GitSyncStatus): String {
+    if (!sync.configured) return "未配置 · 连接远程仓库并同步笔记"
+    val auth = when (sync.authType) {
+        GitAuthType.BASIC -> if (sync.username.isBlank()) "账号密码" else "账号 ${sync.username}"
+        GitAuthType.TOKEN -> "访问令牌"
+    }
+    val state = when (sync.phase) {
+        GitSyncPhase.CONFLICT -> "有 ${sync.conflictCount} 个冲突待解决"
+        GitSyncPhase.UNRELATED_HISTORIES -> "历史无关，等待选择保留哪一方"
+        GitSyncPhase.ERROR -> sync.error ?: "同步失败"
+        GitSyncPhase.SYNCING -> "正在同步…"
+        GitSyncPhase.IDLE -> when {
+            sync.dirty -> "有未同步的修改"
+            sync.ahead > 0 -> "有 ${sync.ahead} 个本地提交待推送"
+            else -> sync.lastMessage ?: if (sync.lastSyncAt == null) "尚未同步" else "空闲"
+        }
+        GitSyncPhase.NOT_CONFIGURED -> ""
+    }
+    return "${sync.branch} · $auth · $state"
 }
 
 @Composable
