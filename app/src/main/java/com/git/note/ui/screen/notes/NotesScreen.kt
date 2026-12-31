@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SyncDisabled
@@ -119,6 +120,12 @@ fun NotesScreen(
                         }
                     },
                         actions = {
+                            IconButton(onClick = actions.onOpenSearch) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "搜索笔记"
+                                )
+                            }
                             SyncStatusIconButton(
                                 status = state.gitStatus,
                                 onClick = actions.onSyncClick

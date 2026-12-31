@@ -8,6 +8,7 @@ import com.git.note.navigation.AppNavigator
 import com.git.note.ui.screen.behavior.BehaviorSettingsDestination
 import com.git.note.ui.screen.font.FontSettingsDestination
 import com.git.note.ui.screen.git.GitSettingsDestination
+import com.git.note.ui.screen.index.IndexSettingsDestination
 import com.git.note.ui.screen.toolbar.ToolbarSettingsDestination
 import org.koin.compose.koinInject
 
@@ -37,6 +38,7 @@ fun rememberSettingsActions(coordinator: SettingsCoordinator): SettingsActions {
             onOpenToolbarSettings = { navigator.navigateTo(ToolbarSettingsDestination) },
             onOpenFontSettings = { navigator.navigateTo(FontSettingsDestination) },
             onOpenBehaviorSettings = { navigator.navigateTo(BehaviorSettingsDestination) },
+            onOpenIndexSettings = { navigator.navigateTo(IndexSettingsDestination) },
             onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination) },
             onShowAbout = coordinator::showAbout,
             onDismissAbout = coordinator::dismissAbout

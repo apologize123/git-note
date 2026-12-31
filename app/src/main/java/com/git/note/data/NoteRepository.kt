@@ -21,7 +21,8 @@ import java.io.File
  */
 class NoteRepository(
     private val rootDir: File,
-    private val repoLock: RepoLock = RepoLock()
+    private val repoLock: RepoLock = RepoLock(),
+    private val noteIndexRepository: NoteIndexRepository? = null
 ) {
 
     private val notesRoot: File
@@ -78,6 +79,11 @@ class NoteRepository(
             val target = File(notesRoot, targetName)
             check(!target.exists()) { "文件夹「$targetName」已存在" }
             check(dir.renameTo(target)) { "重命名失败" }
+            try {
+                noteIndexRepository?.syncFromDisk()
+            } catch (_: Exception) {
+                // 索引可重建，失败不影响文件操作
+            }
             NoteFolder(targetName)
         }
     }
@@ -88,6 +94,12 @@ class NoteRepository(
             val dir = File(notesRoot, name)
             check(dir.isDirectory) { "文件夹「$name」不存在" }
             check(dir.deleteRecursively()) { "删除文件夹失败" }
+            try {
+                noteIndexRepository?.syncFromDisk()
+            } catch (_: Exception) {
+                // 索引可重建，失败不影响文件操作
+            }
+            Unit
         }
     }
 
@@ -107,7 +119,13 @@ class NoteRepository(
             val file = File(dir, "$title.md")
             check(file.createNewFile()) { "创建笔记失败" }
             file.writeText("# $title\n\n")
-            file.toNote()
+            val note = file.toNote()
+            try {
+                noteIndexRepository?.indexNoteFile(note.relativePath)
+            } catch (_: Exception) {
+                // 索引可重建，失败不影响文件操作
+            }
+            note
         }
     }
 
@@ -136,6 +154,12 @@ class NoteRepository(
                         file.writeText(content)
                         temp.delete()
                     }
+                    try {
+                        noteIndexRepository?.upsertContent(relativePath, content, file.lastModified())
+                    } catch (_: Exception) {
+                        // 索引可重建，失败不影响文件保存
+                    }
+                    Unit
                 }
             }
         }
@@ -154,7 +178,14 @@ class NoteRepository(
                     if (source.nameWithoutExtension == title) return@runCatching relativePath
                     val target = uniqueNoteFile(dir, title)
                     check(source.renameTo(target)) { "重命名笔记失败" }
-                    target.relativeTo(notesRoot).path
+                    val newPath = target.relativeTo(notesRoot).path
+                    try {
+                        noteIndexRepository?.deleteNote(relativePath)
+                        noteIndexRepository?.indexNoteFile(newPath)
+                    } catch (_: Exception) {
+                        // 索引可重建，失败不影响文件操作
+                    }
+                    newPath
                 }
             }
         }

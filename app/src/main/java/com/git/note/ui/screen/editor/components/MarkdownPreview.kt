@@ -25,6 +25,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,7 @@ import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import com.git.note.data.EditorFontSizes
 import com.git.note.data.NoteImageStore
+import com.git.note.data.findKeywordMatches
 import com.mikepenz.markdown.compose.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.markdownColor
@@ -42,7 +45,10 @@ import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.MarkdownTypography
+import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.rememberMarkdownState
+import com.mikepenz.markdown.utils.getUnescapedTextInNode
+import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.getTextInNode
 import org.koin.compose.koinInject
 
@@ -59,7 +65,9 @@ fun MarkdownPreview(
     modifier: Modifier = Modifier,
     fontSizes: EditorFontSizes = EditorFontSizes(),
     /** 点击任务列表复选框时回调对应行号（0 起始，按原始 Markdown 的行计数） */
-    onToggleTask: ((lineIndex: Int) -> Unit)? = null
+    onToggleTask: ((lineIndex: Int) -> Unit)? = null,
+    /** 搜索打开笔记时传入的关键字，用于在预览中高亮全部出现位置 */
+    highlightKeyword: String? = null
 ) {
     val imageStore = koinInject<NoteImageStore>()
     val imageTransformer = remember(imageStore) { LocalImageTransformer(imageStore) }
@@ -105,6 +113,34 @@ fun MarkdownPreview(
         )
     }
 
+    val highlightBackground = MaterialTheme.colorScheme.primaryContainer
+    val highlightForeground = MaterialTheme.colorScheme.onPrimaryContainer
+    val annotator = remember(highlightKeyword, highlightBackground, highlightForeground) {
+        val keyword = highlightKeyword?.trim()?.takeIf { it.isNotEmpty() }
+        if (keyword == null) {
+            markdownAnnotator()
+        } else {
+            markdownAnnotator(
+                annotate = { content, child ->
+                    if (child.type != MarkdownTokenTypes.TEXT) return@markdownAnnotator false
+                    val text = child.getUnescapedTextInNode(content)
+                    val matches = findKeywordMatches(text, keyword)
+                    if (matches.isEmpty()) return@markdownAnnotator false
+                    var cursor = 0
+                    matches.forEach { range ->
+                        if (range.first > cursor) append(text.substring(cursor, range.first))
+                        pushStyle(SpanStyle(background = highlightBackground, color = highlightForeground))
+                        append(text.substring(range.first, range.last + 1))
+                        pop()
+                        cursor = range.last + 1
+                    }
+                    if (cursor < text.length) append(text.substring(cursor))
+                    true
+                }
+            )
+        }
+    }
+
     SelectionContainer(modifier = modifier) {
         Box(modifier = Modifier.verticalScroll(scrollState)) {
             Markdown(
@@ -113,6 +149,7 @@ fun MarkdownPreview(
                 typography = typography,
                 imageTransformer = imageTransformer,
                 components = components,
+                annotator = annotator,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)

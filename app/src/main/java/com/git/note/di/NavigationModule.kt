@@ -16,9 +16,15 @@ import com.git.note.ui.screen.git.GitSettingsDestination
 import com.git.note.ui.screen.git.GitSettingsRoute
 import com.git.note.ui.screen.git.rememberGitConflictCoordinator
 import com.git.note.ui.screen.git.rememberGitSettingsCoordinator
+import com.git.note.ui.screen.index.IndexSettingsDestination
+import com.git.note.ui.screen.index.IndexSettingsRoute
+import com.git.note.ui.screen.index.rememberIndexSettingsCoordinator
 import com.git.note.ui.screen.notes.NotesDestination
 import com.git.note.ui.screen.notes.NotesRoute
 import com.git.note.ui.screen.notes.rememberNotesCoordinator
+import com.git.note.ui.screen.search.SearchDestination
+import com.git.note.ui.screen.search.SearchRoute
+import com.git.note.ui.screen.search.rememberSearchCoordinator
 import com.git.note.ui.screen.settings.SettingsDestination
 import com.git.note.ui.screen.settings.SettingsRoute
 import com.git.note.ui.screen.settings.rememberSettingsCoordinator
@@ -45,6 +51,13 @@ val navigationModule = module {
     navigation<NotesDestination> { router ->
         NotesRoute(
             coordinator = rememberNotesCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<SearchDestination> { router ->
+        SearchRoute(
+            coordinator = rememberSearchCoordinator(
                 koinViewModel(parameters = { parametersOf(router) })
             )
         )
@@ -80,6 +93,13 @@ val navigationModule = module {
     navigation<BehaviorSettingsDestination> { router ->
         BehaviorSettingsRoute(
             coordinator = rememberBehaviorSettingsCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<IndexSettingsDestination> { router ->
+        IndexSettingsRoute(
+            coordinator = rememberIndexSettingsCoordinator(
                 koinViewModel(parameters = { parametersOf(router) })
             )
         )

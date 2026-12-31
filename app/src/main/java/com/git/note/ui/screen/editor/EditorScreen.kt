@@ -43,16 +43,24 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.git.note.data.findKeywordMatches
 import com.git.note.ui.screen.editor.components.MarkdownAction
 import com.git.note.ui.screen.editor.components.MarkdownPreview
 import com.git.note.ui.screen.editor.components.icon
@@ -193,6 +201,7 @@ fun EditorScreen(
                                 content = state.textFieldValue.text,
                                 fontSizes = state.fontSizes,
                                 onToggleTask = actions.onToggleTask,
+                                highlightKeyword = state.highlightKeyword,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -205,6 +214,7 @@ fun EditorScreen(
                             content = state.textFieldValue.text,
                             fontSizes = state.fontSizes,
                             onToggleTask = actions.onToggleTask,
+                            highlightKeyword = state.highlightKeyword,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -353,6 +363,21 @@ private fun EditorPane(
             }
     }
 
+    val highlightBackground = MaterialTheme.colorScheme.primaryContainer
+    val highlightForeground = MaterialTheme.colorScheme.onPrimaryContainer
+    val visualTransformation = remember(state.highlightKeyword, highlightBackground, highlightForeground) {
+        val keyword = state.highlightKeyword
+        if (keyword.isNullOrEmpty()) {
+            VisualTransformation.None
+        } else {
+            KeywordHighlightVisualTransformation(
+                keyword = keyword,
+                background = highlightBackground,
+                foreground = highlightForeground
+            )
+        }
+    }
+
     Box(
         modifier = modifier
             .onSizeChanged { viewportHeightFlow.value = it.height }
@@ -367,6 +392,7 @@ private fun EditorPane(
                 .verticalScroll(scrollState),
             textStyle = textStyle,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            visualTransformation = visualTransformation,
             onTextLayout = { layoutResult = it }
         )
         if (value.text.isEmpty()) {
@@ -376,6 +402,29 @@ private fun EditorPane(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
             )
         }
+    }
+}
+
+/** 编辑区搜索关键字高亮（不改变文本长度，OffsetMapping 保持恒等）。 */
+private class KeywordHighlightVisualTransformation(
+    private val keyword: String,
+    private val background: Color,
+    private val foreground: Color
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val matches = findKeywordMatches(text.text, keyword)
+        if (matches.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val highlighted = buildAnnotatedString {
+            append(text)
+            matches.forEach { range ->
+                addStyle(
+                    SpanStyle(background = background, color = foreground),
+                    range.first,
+                    range.last + 1
+                )
+            }
+        }
+        return TransformedText(highlighted, OffsetMapping.Identity)
     }
 }
 

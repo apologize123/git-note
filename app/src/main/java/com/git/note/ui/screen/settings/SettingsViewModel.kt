@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.git.note.data.AppAboutProvider
 import com.git.note.data.EditorPreferences
+import com.git.note.data.NoteIndexRepository
+import com.git.note.data.SearchIndexPreferences
 import com.git.note.data.git.GitSyncManager
 import com.git.note.data.sync.SyncSchedulePreferences
 import com.git.note.ui.screen.editor.components.MarkdownAction
@@ -22,6 +24,8 @@ class SettingsViewModel(
     val router: SettingsDestination,
     private val editorPreferences: EditorPreferences,
     private val syncSchedulePreferences: SyncSchedulePreferences,
+    private val searchIndexPreferences: SearchIndexPreferences,
+    private val noteIndexRepository: NoteIndexRepository,
     private val appAboutProvider: AppAboutProvider,
     private val gitSyncManager: GitSyncManager
 ) : ViewModel() {
@@ -53,6 +57,17 @@ class SettingsViewModel(
                 _stateFlow.update { it.copy(syncSchedule = schedule) }
             }
         }
+        viewModelScope.launch {
+            searchIndexPreferences.settings.collect { settings ->
+                _stateFlow.update { it.copy(indexSettings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            noteIndexRepository.statusFlow.collect { status ->
+                _stateFlow.update { it.copy(indexStatus = status) }
+            }
+        }
+        viewModelScope.launch { noteIndexRepository.refreshStatus() }
         gitSyncManager.statusFlow
             .onEach { status -> _stateFlow.update { it.copy(gitStatus = status) } }
             .launchIn(viewModelScope)

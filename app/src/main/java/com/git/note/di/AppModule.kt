@@ -3,14 +3,19 @@ package com.git.note.di
 import com.git.note.data.AppAboutProvider
 import com.git.note.data.EditorPreferences
 import com.git.note.data.NoteImageStore
+import com.git.note.data.NoteIndexRepository
 import com.git.note.data.NoteRepository
+import com.git.note.data.SearchIndexPreferences
 import com.git.note.data.git.GitManager
 import com.git.note.data.git.GitPreferences
 import com.git.note.data.git.GitSyncManager
 import com.git.note.data.git.NoteChangeNotifier
 import com.git.note.data.git.RepoLock
+import com.git.note.data.local.NoteDatabase
 import com.git.note.data.sync.SyncSchedulePreferences
 import com.git.note.data.sync.SyncScheduler
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -26,7 +31,28 @@ val appModule = module {
     single { NoteChangeNotifier() }
     // 笔记与文件夹只保存在 app 内部私有目录 filesDir/notes 下；.git 也位于该目录
     single { File(androidContext().filesDir, "notes") }
-    single { NoteRepository(rootDir = get(), repoLock = get()) }
+    single {
+        Room.databaseBuilder<NoteDatabase>(androidContext(), NoteDatabase.NAME)
+            .setDriver(AndroidSQLiteDriver())
+            .build()
+    }
+    single { get<NoteDatabase>().noteDao() }
+    single { SearchIndexPreferences(context = androidContext()) }
+    single {
+        NoteIndexRepository(
+            rootDir = get(),
+            dao = get(),
+            repoLock = get(),
+            preferences = get()
+        )
+    }
+    single {
+        NoteRepository(
+            rootDir = get(),
+            repoLock = get(),
+            noteIndexRepository = get()
+        )
+    }
     single {
         NoteImageStore(
             rootDir = get(),

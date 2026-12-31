@@ -16,7 +16,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class EditorDestination(
     val relativePath: String,
-    val startInEdit: Boolean = false
+    val startInEdit: Boolean = false,
+    /** 从搜索结果打开时传入的关键字：进入编辑器后高亮全部出现位置并滚动到第一处 */
+    val highlightKeyword: String? = null
 ) : NavKey
 
 /** 编辑器显示模式 */
@@ -43,7 +45,9 @@ data class EditorState(
     /** 工具栏实际显示的操作（由设置页配置的顺序与显示内容决定） */
     val toolbarActions: List<MarkdownAction> = MarkdownAction.entries,
     /** 编辑器与预览字体大小（来自设置页） */
-    val fontSizes: EditorFontSizes = EditorFontSizes()
+    val fontSizes: EditorFontSizes = EditorFontSizes(),
+    /** 搜索打开笔记时传入的高亮关键字；为空表示不高亮 */
+    val highlightKeyword: String? = null
 )
 
 data class EditorActions(

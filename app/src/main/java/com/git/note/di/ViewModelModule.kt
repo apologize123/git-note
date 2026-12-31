@@ -6,7 +6,9 @@ import com.git.note.ui.screen.editor.EditorViewModel
 import com.git.note.ui.screen.font.FontSettingsViewModel
 import com.git.note.ui.screen.git.GitConflictViewModel
 import com.git.note.ui.screen.git.GitSettingsViewModel
+import com.git.note.ui.screen.index.IndexSettingsViewModel
 import com.git.note.ui.screen.notes.NotesViewModel
+import com.git.note.ui.screen.search.SearchViewModel
 import com.git.note.ui.screen.settings.SettingsViewModel
 import com.git.note.ui.screen.toolbar.ToolbarSettingsViewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -18,11 +20,13 @@ import org.koin.dsl.module
 val viewModelModule = module {
     viewModelOf(::AppViewModel)
     viewModelOf(::NotesViewModel)
+    viewModelOf(::SearchViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::EditorViewModel)
     viewModelOf(::ToolbarSettingsViewModel)
     viewModelOf(::FontSettingsViewModel)
     viewModelOf(::BehaviorSettingsViewModel)
+    viewModelOf(::IndexSettingsViewModel)
     viewModelOf(::GitSettingsViewModel)
     viewModelOf(::GitConflictViewModel)
 }

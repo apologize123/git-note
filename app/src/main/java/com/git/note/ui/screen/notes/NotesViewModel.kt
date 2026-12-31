@@ -3,6 +3,7 @@ package com.git.note.ui.screen.notes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.git.note.data.NoteIndexRepository
 import com.git.note.data.NoteRepository
 import com.git.note.data.git.GitSyncManager
 import com.git.note.data.git.GitSyncPhase
@@ -19,6 +20,7 @@ class NotesViewModel(
     savedStateHandle: SavedStateHandle,
     val router: NotesDestination,
     private val noteRepository: NoteRepository,
+    private val noteIndexRepository: NoteIndexRepository,
     noteChangeNotifier: NoteChangeNotifier,
     private val gitSyncManager: GitSyncManager
 ) : ViewModel() {
@@ -101,6 +103,12 @@ class NotesViewModel(
             val folders = noteRepository.getFolders()
             val notes = noteRepository.getNotes(selectedFolder)
             _stateFlow.update { it.copy(folders = folders, notes = notes, isLoading = false) }
+            try {
+                // 同步磁盘最新内容到搜索索引（覆盖 Git 同步、外部修改等）
+                noteIndexRepository.syncFromDisk()
+            } catch (_: Exception) {
+                // 索引可重建，失败不影响列表展示
+            }
             // 笔记文件可能已变化（新建/编辑/重命名/删除），重新计算 Git 是否有未提交修改
             gitSyncManager.refreshStatus()
         }

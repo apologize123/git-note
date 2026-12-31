@@ -11,6 +11,7 @@ import com.git.note.data.EditorSettings
 import com.git.note.data.NoteImageStore
 import com.git.note.data.NoteRepository
 import com.git.note.data.NoteTitle
+import com.git.note.data.findKeywordMatches
 import com.git.note.ui.screen.editor.components.MarkdownAction
 import com.git.note.ui.screen.editor.components.applyMarkdownAction
 import com.git.note.ui.screen.editor.components.handleListContinuation
@@ -47,7 +48,8 @@ class EditorViewModel(
             // 新建笔记直接以「编辑」模式打开；否则恢复上次保存的模式
             mode = if (router.startInEdit) EditorMode.EDIT else parseMode(editorPreferences.getEditorMode()),
             toolbarActions = visibleToolbarActions(editorPreferences.settings.value),
-            fontSizes = editorPreferences.settings.value.fontSizes
+            fontSizes = editorPreferences.settings.value.fontSizes,
+            highlightKeyword = router.highlightKeyword?.trim()?.takeIf { it.isNotEmpty() }
         )
     )
 
@@ -92,9 +94,17 @@ class EditorViewModel(
                 return@launch
             }
             val derivedTitle = NoteTitle.fromMarkdown(content)
+            val keyword = _stateFlow.value.highlightKeyword
+            val firstMatch = keyword?.let { findKeywordMatches(content, it).firstOrNull() }
+            val initialSelection = if (firstMatch != null) {
+                // 光标折叠到第一处命中开头：既避免整段选区遮盖高亮，也让编辑区滚动定位到该行
+                TextRange(firstMatch.first)
+            } else {
+                TextRange(content.length)
+            }
             _stateFlow.update {
                 it.copy(
-                    textFieldValue = TextFieldValue(content, TextRange(content.length)),
+                    textFieldValue = TextFieldValue(content, initialSelection),
                     isLoading = false,
                     isDirty = false,
                     title = derivedTitle

@@ -11,6 +11,7 @@ import com.git.note.navigation.AppNavigator
 import com.git.note.ui.screen.editor.EditorDestination
 import com.git.note.ui.screen.git.GitConflictDestination
 import com.git.note.ui.screen.git.GitSettingsDestination
+import com.git.note.ui.screen.search.SearchDestination
 import com.git.note.ui.screen.settings.SettingsDestination
 import org.koin.compose.koinInject
 
@@ -60,6 +61,7 @@ fun rememberNotesActions(coordinator: NotesCoordinator): NotesActions {
         NotesActions(
             onOpenNotes = { navigator.navigateTo(NotesDestination) },
             onOpenSettings = { navigator.navigateTo(SettingsDestination) },
+            onOpenSearch = { navigator.navigateTo(SearchDestination) },
             onSyncClick = coordinator::onSyncClick,
             onSyncNavHandled = coordinator::onSyncNavHandled,
             onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination) },

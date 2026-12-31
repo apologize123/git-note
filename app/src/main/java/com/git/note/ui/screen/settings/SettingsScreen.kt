@@ -90,6 +90,11 @@ fun SettingsScreen(
                 onClick = actions.onOpenBehaviorSettings
             )
             SettingsEntryCard(
+                title = "全文索引",
+                subtitle = indexSummary(state),
+                onClick = actions.onOpenIndexSettings
+            )
+            SettingsEntryCard(
                 title = "Git 同步",
                 subtitle = gitSummary(state.gitStatus),
                 onClick = actions.onOpenGitSettings
@@ -127,6 +132,22 @@ private fun formatDelay(delayMs: Long): String {
 
 private fun formatInterval(minutes: Long): String =
     if (minutes >= 60 && minutes % 60 == 0L) "${minutes / 60} 小时" else "$minutes 分钟"
+
+private fun indexSummary(state: SettingsState): String {
+    val status = state.indexStatus
+    val stateText = when {
+        status.isRebuilding -> "正在重建索引…"
+        status.lastError != null -> "上次重建失败"
+        status.isStale -> "索引与磁盘不一致"
+        else -> "已索引 ${status.indexedCount} 篇"
+    }
+    val rebuild = if (state.indexSettings.autoRebuildEnabled) {
+        "自动重建：${state.indexSettings.autoRebuildTiming.label}"
+    } else {
+        "自动重建已关闭"
+    }
+    return "$stateText · $rebuild"
+}
 
 private fun gitSummary(sync: GitSyncStatus): String {
     if (!sync.configured) return "未配置 · 连接远程仓库并同步笔记"

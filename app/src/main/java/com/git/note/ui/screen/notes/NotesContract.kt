@@ -66,6 +66,8 @@ data class NotesState(
  **/
 data class NotesActions(
     val onOpenSettings: () -> Unit = {},
+    /** 打开全部笔记搜索页 */
+    val onOpenSearch: () -> Unit = {},
     /** 顶栏同步按钮：一键同步 / 跳转 Git 配置 / 跳转冲突解决 */
     val onSyncClick: () -> Unit = {},
     val onSyncNavHandled: () -> Unit = {},
