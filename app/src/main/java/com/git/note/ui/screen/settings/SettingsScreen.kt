@@ -85,6 +85,11 @@ fun SettingsScreen(
                 onClick = actions.onOpenFontSettings
             )
             SettingsEntryCard(
+                title = "保存与同步",
+                subtitle = behaviorSummary(state),
+                onClick = actions.onOpenBehaviorSettings
+            )
+            SettingsEntryCard(
                 title = "Git 同步",
                 subtitle = gitSummary(state.gitStatus),
                 onClick = actions.onOpenGitSettings
@@ -98,6 +103,30 @@ fun SettingsScreen(
         }
     }
 }
+
+private fun behaviorSummary(state: SettingsState): String {
+    val autoSave = if (state.autoSaveEnabled) {
+        "自动保存 ${formatDelay(state.autoSaveDelayMs)}"
+    } else {
+        "自动保存已关闭"
+    }
+    val sync = if (state.syncSchedule.enabled) {
+        val wifi = if (state.syncSchedule.wifiOnly) "（仅 Wi-Fi）" else ""
+        "后台同步 ${formatInterval(state.syncSchedule.intervalMinutes)}$wifi"
+    } else {
+        "后台同步已关闭"
+    }
+    return "$autoSave · $sync"
+}
+
+private fun formatDelay(delayMs: Long): String {
+    val seconds = delayMs / 1000
+    val millis = delayMs % 1000
+    return if (millis == 0L) "${seconds} 秒" else "$seconds.${millis / 100} 秒"
+}
+
+private fun formatInterval(minutes: Long): String =
+    if (minutes >= 60 && minutes % 60 == 0L) "${minutes / 60} 小时" else "$minutes 分钟"
 
 private fun gitSummary(sync: GitSyncStatus): String {
     if (!sync.configured) return "未配置 · 连接远程仓库并同步笔记"

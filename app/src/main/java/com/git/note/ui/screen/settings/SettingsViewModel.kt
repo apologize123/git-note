@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.git.note.data.AppAboutProvider
 import com.git.note.data.EditorPreferences
 import com.git.note.data.git.GitSyncManager
+import com.git.note.data.sync.SyncSchedulePreferences
 import com.git.note.ui.screen.editor.components.MarkdownAction
 import com.git.note.ui.screen.editor.components.resolveToolbarOrder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ class SettingsViewModel(
     savedStateHandle: SavedStateHandle,
     val router: SettingsDestination,
     private val editorPreferences: EditorPreferences,
+    private val syncSchedulePreferences: SyncSchedulePreferences,
     private val appAboutProvider: AppAboutProvider,
     private val gitSyncManager: GitSyncManager
 ) : ViewModel() {
@@ -39,9 +41,16 @@ class SettingsViewModel(
                     state.copy(
                         visibleToolbarCount = visibleCount,
                         totalToolbarCount = MarkdownAction.entries.size,
-                        fontSizes = settings.fontSizes
+                        fontSizes = settings.fontSizes,
+                        autoSaveEnabled = settings.autoSaveEnabled,
+                        autoSaveDelayMs = settings.autoSaveDelayMs
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            syncSchedulePreferences.settings.collect { schedule ->
+                _stateFlow.update { it.copy(syncSchedule = schedule) }
             }
         }
         gitSyncManager.statusFlow

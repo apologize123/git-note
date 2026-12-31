@@ -9,6 +9,8 @@ import com.git.note.data.git.GitPreferences
 import com.git.note.data.git.GitSyncManager
 import com.git.note.data.git.NoteChangeNotifier
 import com.git.note.data.git.RepoLock
+import com.git.note.data.sync.SyncSchedulePreferences
+import com.git.note.data.sync.SyncScheduler
 import kotlinx.coroutines.Dispatchers
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -44,4 +46,8 @@ val appModule = module {
             io = Dispatchers.IO
         )
     }
+
+    // ---- 后台定时同步 ----
+    single { SyncSchedulePreferences(context = androidContext()) }
+    single { SyncScheduler(context = androidContext(), preferences = get()) }
 }

@@ -3,7 +3,9 @@ package com.git.note.ui.screen.settings
 import androidx.navigation3.runtime.NavKey
 import com.git.note.data.AppAboutInfo
 import com.git.note.data.EditorFontSizes
+import com.git.note.data.EditorSettings
 import com.git.note.data.git.GitSyncStatus
+import com.git.note.data.sync.SyncScheduleSettings
 import com.git.note.ui.screen.editor.components.MarkdownAction
 import kotlinx.serialization.Serializable
 
@@ -25,6 +27,11 @@ data class SettingsState(
     val totalToolbarCount: Int = MarkdownAction.entries.size,
     /** 字体大小（用于展示摘要） */
     val fontSizes: EditorFontSizes = EditorFontSizes(),
+    /** 自动保存配置（用于展示摘要） */
+    val autoSaveEnabled: Boolean = true,
+    val autoSaveDelayMs: Long = EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS,
+    /** 后台定时同步配置（用于展示摘要） */
+    val syncSchedule: SyncScheduleSettings = SyncScheduleSettings(),
     /** Git 同步状态（用于「Git 同步」入口摘要） */
     val gitStatus: GitSyncStatus = GitSyncStatus(),
     /** 应用信息（来自当前安装包与项目配置，用于「关于」卡片摘要与弹窗） */
@@ -43,6 +50,8 @@ data class SettingsActions(
     val onOpenToolbarSettings: () -> Unit = {},
     /** 打开字体大小配置页 */
     val onOpenFontSettings: () -> Unit = {},
+    /** 打开自动保存与后台同步配置页 */
+    val onOpenBehaviorSettings: () -> Unit = {},
     /** 打开 Git 同步配置页 */
     val onOpenGitSettings: () -> Unit = {},
     /** 打开「关于」弹窗 */

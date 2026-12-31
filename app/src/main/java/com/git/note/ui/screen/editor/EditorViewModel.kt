@@ -60,10 +60,11 @@ class EditorViewModel(
         observeSettings()
     }
 
-    /** 监听设置页的编辑器配置：工具栏顺序/显示内容、编辑器与预览字体大小 */
+    /** 监听设置页的编辑器配置：工具栏顺序/显示内容、编辑器与预览字体大小、自动保存策略 */
     private fun observeSettings() {
         viewModelScope.launch {
             editorPreferences.settings.collect { settings ->
+                if (!settings.autoSaveEnabled) autoSaveJob?.cancel()
                 _stateFlow.update {
                     it.copy(
                         toolbarActions = visibleToolbarActions(settings),
@@ -211,12 +212,14 @@ class EditorViewModel(
         onModeChange(next)
     }
 
-    /** 输入停顿后自动保存。 */
+    /** 输入停顿后自动保存；可在设置中关闭或调整延迟（关闭后仍会在返回/切后台时保存）。 */
     private fun scheduleAutoSave() {
         autoSaveJob?.cancel()
+        val settings = editorPreferences.settings.value
+        if (!settings.autoSaveEnabled) return
         autoSaveJob = viewModelScope.launch {
-            delay(AUTO_SAVE_DELAY_MS)
-            saveContent()
+            delay(settings.autoSaveDelayMs)
+            if (editorPreferences.settings.value.autoSaveEnabled) saveContent()
         }
     }
 
@@ -277,7 +280,6 @@ class EditorViewModel(
     }
 
     private companion object {
-        const val AUTO_SAVE_DELAY_MS = 700L
         val TASK_LINE_REGEX = Regex("^(\\s*[-*+]\\s*)\\[\\s*([xX]?)\\s*\\]")
     }
 }

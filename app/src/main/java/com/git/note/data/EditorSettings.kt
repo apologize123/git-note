@@ -74,5 +74,14 @@ data class EditorFontSizes(
 data class EditorSettings(
     val toolbarOrder: List<String> = emptyList(),
     val hiddenToolbarActions: Set<String> = emptySet(),
-    val fontSizes: EditorFontSizes = EditorFontSizes()
-)
+    val fontSizes: EditorFontSizes = EditorFontSizes(),
+    /** 是否在输入停顿后自动保存（关闭后仍会在返回/切后台时保存） */
+    val autoSaveEnabled: Boolean = true,
+    /** 自动保存延迟（毫秒） */
+    val autoSaveDelayMs: Long = DEFAULT_AUTO_SAVE_DELAY_MS
+) {
+    companion object {
+        const val DEFAULT_AUTO_SAVE_DELAY_MS = 700L
+        val AUTO_SAVE_DELAY_OPTIONS_MS = listOf(500L, 700L, 1000L, 2000L, 5000L)
+    }
+}

@@ -47,34 +47,49 @@ class SyncWorker(
 
     companion object {
         const val UNIQUE_NAME = "git_note_git_sync"
-        const val INTERVAL_MINUTES = 15L
     }
 }
 
-/** Schedules (once) the unique periodic sync job. Safe to call on every app start. */
-object SyncScheduler {
+/**
+ * Applies the configurable periodic sync policy to WorkManager.
+ * Safe to call on every app start and whenever a schedule setting changes.
+ */
+class SyncScheduler(
+    private val context: Context,
+    private val preferences: SyncSchedulePreferences,
+) {
 
-    fun schedulePeriodic(context: Context) {
+    fun apply() = apply(preferences.settings.value)
+
+    fun apply(settings: SyncScheduleSettings) {
+        if (!settings.enabled) {
+            cancel()
+            return
+        }
+        val interval = settings.intervalMinutes
+            .coerceAtLeast(SyncScheduleSettings.MIN_INTERVAL_MINUTES)
+        val networkType = if (settings.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val request = PeriodicWorkRequestBuilder<SyncWorker>(
-            SyncWorker.INTERVAL_MINUTES,
+            interval,
             TimeUnit.MINUTES,
         )
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(networkType)
                     .build(),
             )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 
+        // UPDATE 让间隔 / 网络约束修改后立即替换已排队的周期任务
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             SyncWorker.UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
     }
 
-    fun cancel(context: Context) {
+    fun cancel() {
         WorkManager.getInstance(context).cancelUniqueWork(SyncWorker.UNIQUE_NAME)
     }
 }

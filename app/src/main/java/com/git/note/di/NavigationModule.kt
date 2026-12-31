@@ -1,6 +1,9 @@
 package com.git.note.di
 
 import com.git.note.navigation.AppNavigator
+import com.git.note.ui.screen.behavior.BehaviorSettingsDestination
+import com.git.note.ui.screen.behavior.BehaviorSettingsRoute
+import com.git.note.ui.screen.behavior.rememberBehaviorSettingsCoordinator
 import com.git.note.ui.screen.editor.EditorDestination
 import com.git.note.ui.screen.editor.EditorRoute
 import com.git.note.ui.screen.editor.rememberEditorCoordinator
@@ -70,6 +73,13 @@ val navigationModule = module {
     navigation<FontSettingsDestination> { router ->
         FontSettingsRoute(
             coordinator = rememberFontSettingsCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<BehaviorSettingsDestination> { router ->
+        BehaviorSettingsRoute(
+            coordinator = rememberBehaviorSettingsCoordinator(
                 koinViewModel(parameters = { parametersOf(router) })
             )
         )

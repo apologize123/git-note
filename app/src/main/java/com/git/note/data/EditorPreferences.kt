@@ -76,6 +76,18 @@ class EditorPreferences(context: Context) {
         update { it.copy(fontSizes = EditorFontSizes()) }
     }
 
+    // ---- 自动保存 ----
+
+    fun setAutoSaveEnabled(enabled: Boolean) {
+        update { it.copy(autoSaveEnabled = enabled) }
+    }
+
+    fun setAutoSaveDelayMs(delayMs: Long) {
+        val normalized = delayMs.takeIf { it in EditorSettings.AUTO_SAVE_DELAY_OPTIONS_MS }
+            ?: EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS
+        update { it.copy(autoSaveDelayMs = normalized) }
+    }
+
     // ---- 内部实现 ----
 
     private inline fun update(transform: (EditorSettings) -> EditorSettings) {
@@ -93,6 +105,8 @@ class EditorPreferences(context: Context) {
             putFloat(KEY_PREVIEW_H4_FONT_SIZE, fonts.previewH4Sp)
             putFloat(KEY_PREVIEW_H5_FONT_SIZE, fonts.previewH5Sp)
             putFloat(KEY_PREVIEW_H6_FONT_SIZE, fonts.previewH6Sp)
+            putBoolean(KEY_AUTO_SAVE_ENABLED, updated.autoSaveEnabled)
+            putLong(KEY_AUTO_SAVE_DELAY_MS, updated.autoSaveDelayMs)
         }
     }
 
@@ -124,10 +138,15 @@ class EditorPreferences(context: Context) {
             previewH6Sp = prefs.getFloat(KEY_PREVIEW_H6_FONT_SIZE, EditorFontSizes.DEFAULT_PREVIEW_H6_SP)
                 .coerceIn(EditorFontSizes.MIN_PREVIEW_HEADING_SP, EditorFontSizes.MAX_PREVIEW_HEADING_SP)
         )
+        val autoSaveDelayMs = prefs.getLong(KEY_AUTO_SAVE_DELAY_MS, EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS)
+            .takeIf { it in EditorSettings.AUTO_SAVE_DELAY_OPTIONS_MS }
+            ?: EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS
         return EditorSettings(
             toolbarOrder = order,
             hiddenToolbarActions = hidden,
-            fontSizes = fonts
+            fontSizes = fonts,
+            autoSaveEnabled = prefs.getBoolean(KEY_AUTO_SAVE_ENABLED, true),
+            autoSaveDelayMs = autoSaveDelayMs
         )
     }
 
@@ -144,6 +163,8 @@ class EditorPreferences(context: Context) {
         const val KEY_PREVIEW_H4_FONT_SIZE = "preview_h4_font_size_sp"
         const val KEY_PREVIEW_H5_FONT_SIZE = "preview_h5_font_size_sp"
         const val KEY_PREVIEW_H6_FONT_SIZE = "preview_h6_font_size_sp"
+        const val KEY_AUTO_SAVE_ENABLED = "auto_save_enabled"
+        const val KEY_AUTO_SAVE_DELAY_MS = "auto_save_delay_ms"
         const val SEPARATOR = ","
     }
 }
