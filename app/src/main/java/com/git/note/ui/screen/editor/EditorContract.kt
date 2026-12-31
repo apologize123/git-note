@@ -59,5 +59,7 @@ data class EditorActions(
     val onInsertImageLink: (url: String, description: String) -> Unit = { _, _ -> },
     /** 立即保存（如页面进入后台时） */
     val onSaveNow: () -> Unit = {},
+    /** 预览中点击任务列表复选框，切换对应行（0 起始行号）的完成状态 */
+    val onToggleTask: (Int) -> Unit = {},
     val onMessageShown: () -> Unit = {}
 )

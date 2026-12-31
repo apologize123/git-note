@@ -163,6 +163,41 @@ class EditorViewModel(
         if (contentChanged) scheduleAutoSave()
     }
 
+    /** 预览中点击任务列表复选框：切换对应行任务标记的完成状态，并触发自动保存。 */
+    fun toggleTaskAtLine(lineIndex: Int) {
+        val current = _stateFlow.value.textFieldValue
+        val text = current.text
+        var lineStart = 0
+        var line = 0
+        while (line < lineIndex) {
+            val next = text.indexOf('\n', lineStart)
+            if (next < 0) return
+            lineStart = next + 1
+            line++
+        }
+        val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
+        val lineText = text.substring(lineStart, lineEnd)
+        val match = TASK_LINE_REGEX.find(lineText) ?: return
+        val prefix = match.groupValues[1].let { if (it.endsWith(" ")) it else "$it " }
+        val checked = match.groupValues[2].isNotEmpty()
+        val replacement = "$prefix[${if (checked) " " else "x"}]"
+        val matchStart = lineStart + match.range.first
+        val matchEnd = lineStart + match.range.last + 1
+        val newText = text.replaceRange(matchStart, matchEnd, replacement)
+        val delta = newText.length - text.length
+        fun shift(pos: Int): Int = when {
+            pos <= matchStart -> pos
+            pos >= matchEnd -> pos + delta
+            else -> matchStart + replacement.length
+        }
+        val selection = current.selection
+        val newSelection = TextRange(
+            shift(selection.start).coerceIn(0, newText.length),
+            shift(selection.end).coerceIn(0, newText.length)
+        )
+        updateText(current.copy(text = newText, selection = newSelection))
+    }
+
     fun onModeChange(mode: EditorMode) {
         if (_stateFlow.value.mode == mode) return
         editorPreferences.setEditorMode(mode.name)
@@ -243,5 +278,6 @@ class EditorViewModel(
 
     private companion object {
         const val AUTO_SAVE_DELAY_MS = 700L
+        val TASK_LINE_REGEX = Regex("^(\\s*[-*+]\\s*)\\[\\s*([xX]?)\\s*\\]")
     }
 }

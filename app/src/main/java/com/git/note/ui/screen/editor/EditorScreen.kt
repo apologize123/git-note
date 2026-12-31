@@ -37,9 +37,9 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +57,9 @@ import com.git.note.ui.screen.editor.components.MarkdownAction
 import com.git.note.ui.screen.editor.components.MarkdownPreview
 import com.git.note.ui.screen.editor.components.icon
 import com.git.note.ui.screen.editor.components.isValidImageLink
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,6 +192,7 @@ fun EditorScreen(
                             MarkdownPreview(
                                 content = state.textFieldValue.text,
                                 fontSizes = state.fontSizes,
+                                onToggleTask = actions.onToggleTask,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -200,6 +204,7 @@ fun EditorScreen(
                         MarkdownPreview(
                             content = state.textFieldValue.text,
                             fontSizes = state.fontSizes,
+                            onToggleTask = actions.onToggleTask,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -294,27 +299,63 @@ private fun EditorPane(
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var viewportHeight by remember { mutableIntStateOf(0) }
+    // 用 StateFlow 而不是 Compose State 记录视口高度：键盘弹出动画期间尺寸每帧变化，
+    // 不触发重组；等动画稳定后再统一把光标滚入视野，避免每帧重启滚动动画造成卡顿。
+    val viewportHeightFlow = remember { MutableStateFlow(0) }
 
-    // 光标/内容/可视区域高度（键盘弹出会改变 viewportHeight）变化时，自动滚动让光标保持可见
-    LaunchedEffect(value.selection, value.text, layoutResult, viewportHeight) {
-        val layout = layoutResult ?: return@LaunchedEffect
-        if (viewportHeight <= 0) return@LaunchedEffect
-        val cursor = layout.getCursorRect(value.selection.end.coerceIn(0, value.text.length))
+    suspend fun scrollCursorIntoView() {
+        val layout = layoutResult ?: return
+        val viewportHeight = viewportHeightFlow.value
+        if (viewportHeight <= 0) return
+        val cursorIndex = value.selection.end.coerceIn(0, value.text.length)
+        val cursor = layout.getCursorRect(cursorIndex)
         val margin = with(density) { 24.dp.toPx() }
         val current = scrollState.value
         val target = when {
             cursor.bottom + margin > current + viewportHeight ->
-                cursor.bottom + margin - viewportHeight
-            cursor.top - margin < current -> cursor.top - margin
-            else -> return@LaunchedEffect
+                (cursor.bottom + margin - viewportHeight).toInt()
+            cursor.top - margin < current ->
+                (cursor.top - margin).toInt()
+            else -> return
         }
-        scrollState.animateScrollTo(target.toInt().coerceAtLeast(0))
+        // 直接滚动（不重启动画），连续输入时不会出现动画互相取消的抖动
+        scrollState.scrollTo(target.coerceAtLeast(0))
+    }
+
+    // 光标/内容变化：立即把光标滚动到可视区域
+    LaunchedEffect(value.selection, value.text, layoutResult) {
+        scrollCursorIntoView()
+    }
+
+    // 键盘弹出/收起导致的视口高度变化：跟随每一帧尺寸变化直接滚动（不做延迟/动画），
+    // 让内容与键盘动画同步上移；避免延迟到键盘结束后一次性跳屏，也避免逐帧重启动画造成卡顿
+    val latestValue by rememberUpdatedState(value)
+    val latestLayout by rememberUpdatedState(layoutResult)
+    LaunchedEffect(Unit) {
+        viewportHeightFlow
+            .drop(1)
+            .collectLatest {
+                val layout = latestLayout ?: return@collectLatest
+                val vh = viewportHeightFlow.value
+                if (vh <= 0) return@collectLatest
+                val cursorIndex = latestValue.selection.end.coerceIn(0, latestValue.text.length)
+                val cursor = layout.getCursorRect(cursorIndex)
+                val margin = with(density) { 24.dp.toPx() }
+                val current = scrollState.value
+                val target = when {
+                    cursor.bottom + margin > current + vh ->
+                        (cursor.bottom + margin - vh).toInt()
+                    cursor.top - margin < current ->
+                        (cursor.top - margin).toInt()
+                    else -> return@collectLatest
+                }
+                scrollState.scrollTo(target.coerceAtLeast(0))
+            }
     }
 
     Box(
         modifier = modifier
-            .onSizeChanged { viewportHeight = it.height }
+            .onSizeChanged { viewportHeightFlow.value = it.height }
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         BasicTextField(

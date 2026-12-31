@@ -4,18 +4,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -27,12 +36,14 @@ import coil3.request.ImageRequest
 import com.git.note.data.EditorFontSizes
 import com.git.note.data.NoteImageStore
 import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
+import org.intellij.markdown.ast.getTextInNode
 import org.koin.compose.koinInject
 
 /**
@@ -46,13 +57,53 @@ import org.koin.compose.koinInject
 fun MarkdownPreview(
     content: String,
     modifier: Modifier = Modifier,
-    fontSizes: EditorFontSizes = EditorFontSizes()
+    fontSizes: EditorFontSizes = EditorFontSizes(),
+    /** 点击任务列表复选框时回调对应行号（0 起始，按原始 Markdown 的行计数） */
+    onToggleTask: ((lineIndex: Int) -> Unit)? = null
 ) {
     val imageStore = koinInject<NoteImageStore>()
     val imageTransformer = remember(imageStore) { LocalImageTransformer(imageStore) }
-    val markdownState = rememberMarkdownState(content = content, retainState = true)
+    // 容错处理 -[] / -[ ] / -[x] 等不规范写法，统一成 GFM 任务列表语法，预览时才能识别为复选框
+    val markdownContent = remember(content) { normalizeTaskLists(content) }
+    val markdownState = rememberMarkdownState(content = markdownContent, retainState = true)
     val scrollState = rememberScrollState()
     val typography = markdownTypographyFor(fontSizes)
+    // 覆盖默认 checkbox 组件：默认实现只把 [ ] / [x] 当普通文本绘制，
+    // 这里改为真正可点击的复选框图标，并兼容大写 [X]
+    val currentOnToggleTask by rememberUpdatedState(onToggleTask)
+    val components = remember {
+        markdownComponents(
+            checkbox = { model ->
+                val marker = model.node.getTextInNode(model.content)
+                val checked = marker.contains('x') || marker.contains('X')
+                val start = model.node.startOffset.coerceIn(0, model.content.length)
+                val lineIndex = model.content.take(start).count { it == '\n' }
+                Box(
+                    modifier = Modifier
+                        .padding(end = 2.dp)
+                        .size(28.dp)
+                        .toggleable(
+                            value = checked,
+                            enabled = currentOnToggleTask != null,
+                            role = Role.Checkbox,
+                            onValueChange = { currentOnToggleTask?.invoke(lineIndex) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (checked) Icons.Filled.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                        contentDescription = if (checked) "已完成" else "未完成",
+                        tint = if (checked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        )
+    }
 
     SelectionContainer(modifier = modifier) {
         Box(modifier = Modifier.verticalScroll(scrollState)) {
@@ -61,6 +112,7 @@ fun MarkdownPreview(
                 colors = markdownColor(),
                 typography = typography,
                 imageTransformer = imageTransformer,
+                components = components,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
@@ -68,6 +120,16 @@ fun MarkdownPreview(
         }
     }
 }
+
+/** 任务列表行：匹配 `- [ ]`、`- [x]`、`- [X]` 以及缺少空格的 `-[]`、`- [ ]` 等写法。 */
+private val TASK_LIST_LINE_REGEX = Regex("(?m)^(\\s*[-*+])\\s*\\[\\s*([xX]?)\\s*\\](?=\\s|$)")
+
+private fun normalizeTaskLists(markdown: String): String =
+    TASK_LIST_LINE_REGEX.replace(markdown) { match ->
+        val bullet = match.groupValues[1]
+        val checked = match.groupValues[2].isNotEmpty()
+        "$bullet [${if (checked) "x" else " "}]"
+    }
 
 /** 根据设置的字号生成预览排版：正文字号作用于正文/段落/列表/表格/引用，一级~六级标题各自可调。 */
 @Composable

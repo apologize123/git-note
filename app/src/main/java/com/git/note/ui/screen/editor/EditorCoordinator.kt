@@ -31,6 +31,8 @@ class EditorCoordinator(
 
     fun onSaveNow() = viewModel.saveNow()
 
+    fun onToggleTask(lineIndex: Int) = viewModel.toggleTaskAtLine(lineIndex)
+
     fun onMessageShown() = viewModel.messageShown()
 }
 

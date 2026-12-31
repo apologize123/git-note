@@ -41,6 +41,7 @@ fun rememberEditorActions(coordinator: EditorCoordinator): EditorActions {
             onImagePicked = coordinator::onImagePicked,
             onInsertImageLink = coordinator::onInsertImageLink,
             onSaveNow = coordinator::onSaveNow,
+            onToggleTask = coordinator::onToggleTask,
             onMessageShown = coordinator::onMessageShown
         )
     }
