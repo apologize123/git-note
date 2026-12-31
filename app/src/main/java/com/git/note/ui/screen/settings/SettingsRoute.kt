@@ -1,0 +1,35 @@
+package com.git.note.ui.screen.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.git.note.navigation.AppNavigator
+import org.koin.compose.koinInject
+
+
+@Composable
+fun SettingsRoute(
+    coordinator: SettingsCoordinator = rememberSettingsCoordinator()
+) {
+    // State observing and declarations
+    val uiState by coordinator.screenStateFlow.collectAsStateWithLifecycle(SettingsState())
+
+    // UI Actions
+    val actions = rememberSettingsActions(coordinator)
+
+    // UI Rendering
+    SettingsScreen(uiState, actions)
+}
+
+
+@Composable
+fun rememberSettingsActions(coordinator: SettingsCoordinator): SettingsActions {
+    // 跳转方法统一在 Actions 中注入
+    val navigator = koinInject<AppNavigator>()
+    return remember(coordinator, navigator) {
+        SettingsActions(
+            onBack = { navigator.navigateBack() }
+        )
+    }
+}
