@@ -2,18 +2,51 @@ package com.git.note.ui.screen.settings
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import kotlinx.coroutines.flow.StateFlow
+import androidx.lifecycle.viewModelScope
+import com.git.note.data.AppAboutProvider
+import com.git.note.data.EditorPreferences
+import com.git.note.ui.screen.editor.components.MarkdownAction
+import com.git.note.ui.screen.editor.components.resolveToolbarOrder
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     savedStateHandle: SavedStateHandle,
-    val router: SettingsDestination
+    val router: SettingsDestination,
+    private val editorPreferences: EditorPreferences,
+    private val appAboutProvider: AppAboutProvider
 ) : ViewModel() {
 
-    private val _stateFlow: MutableStateFlow<SettingsState> = MutableStateFlow(SettingsState())
+    private val _stateFlow: MutableStateFlow<SettingsState> = MutableStateFlow(
+        SettingsState(aboutInfo = appAboutProvider.load())
+    )
 
     val stateFlow: StateFlow<SettingsState> = _stateFlow.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            editorPreferences.settings.collect { settings ->
+                val visibleCount = resolveToolbarOrder(settings.toolbarOrder)
+                    .count { it.name !in settings.hiddenToolbarActions }
+                _stateFlow.update { state ->
+                    state.copy(
+                        visibleToolbarCount = visibleCount,
+                        totalToolbarCount = MarkdownAction.entries.size,
+                        fontSizes = settings.fontSizes
+                    )
+                }
+            }
+        }
+    }
 
+    fun showAbout() {
+        _stateFlow.update { it.copy(isAboutDialogVisible = true) }
+    }
+
+    fun dismissAbout() {
+        _stateFlow.update { it.copy(isAboutDialogVisible = false) }
+    }
 }

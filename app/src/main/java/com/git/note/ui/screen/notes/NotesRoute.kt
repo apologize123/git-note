@@ -1,10 +1,14 @@
 package com.git.note.ui.screen.notes
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
+import com.git.note.ui.screen.editor.EditorDestination
 import com.git.note.ui.screen.settings.SettingsDestination
 import org.koin.compose.koinInject
 
@@ -18,6 +22,18 @@ fun NotesRoute(
 
     // UI Actions
     val actions = rememberNotesActions(coordinator)
+
+    // 从编辑器/设置页返回时刷新列表（标题、修改时间、存储位置等可能已变化）
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        coordinator.onRefresh()
+    }
+
+    // 处理一次性打开请求（如新建笔记后直接进入编辑器）
+    LaunchedEffect(uiState.pendingOpen) {
+        val request = uiState.pendingOpen ?: return@LaunchedEffect
+        actions.onOpenPendingNote(request)
+        actions.onPendingOpenHandled()
+    }
 
     // UI Rendering
     NotesScreen(uiState, actions)
@@ -34,6 +50,16 @@ fun rememberNotesActions(coordinator: NotesCoordinator): NotesActions {
             onOpenSettings = { navigator.navigateTo(SettingsDestination) },
             onSelectFolder = coordinator::onSelectFolder,
             onAddNote = coordinator::onAddNote,
+            onOpenNote = { relativePath -> navigator.navigateTo(EditorDestination(relativePath)) },
+            onOpenPendingNote = { request ->
+                navigator.navigateTo(
+                    EditorDestination(
+                        relativePath = request.relativePath,
+                        startInEdit = request.startInEdit
+                    )
+                )
+            },
+            onPendingOpenHandled = coordinator::onPendingOpenHandled,
             onRequestCreateFolder = coordinator::onRequestCreateFolder,
             onRequestRenameFolder = coordinator::onRequestRenameFolder,
             onRequestDeleteFolder = coordinator::onRequestDeleteFolder,

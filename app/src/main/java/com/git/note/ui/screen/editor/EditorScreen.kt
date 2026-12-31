@@ -1,0 +1,372 @@
+package com.git.note.ui.screen.editor
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.git.note.ui.screen.editor.components.MarkdownAction
+import com.git.note.ui.screen.editor.components.MarkdownPreview
+import com.git.note.ui.screen.editor.components.icon
+import com.git.note.ui.screen.editor.components.isValidImageLink
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorScreen(
+    state: EditorState,
+    actions: EditorActions
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // 系统图片选择器（Android 13+ 为 Photo Picker，低版本自动回落）
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) actions.onImagePicked(uri)
+    }
+
+    // 网络图片链接输入弹窗
+    var showImageLinkDialog by remember { mutableStateOf(false) }
+
+    if (showImageLinkDialog) {
+        ImageLinkDialog(
+            onDismiss = { showImageLinkDialog = false },
+            onConfirm = { url, description ->
+                actions.onInsertImageLink(url, description)
+                showImageLinkDialog = false
+            }
+        )
+    }
+
+    LaunchedEffect(state.message) {
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        actions.onMessageShown()
+    }
+
+    Scaffold(
+        // edge-to-edge 下让整个编辑器避开输入法，避免键盘遮挡编辑内容
+        modifier = Modifier.imePadding(),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = state.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = saveStatusText(state),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = actions.onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回"
+                        )
+                    }
+                },
+                actions = {
+                    // 右上角模式按钮：点击循环切换 编辑 → 所见所得 → 预览
+                    TextButton(onClick = actions.onCycleMode) {
+                        Text(
+                            text = state.mode.label,
+                            maxLines = 1
+                        )
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            // 快捷操作栏（预览模式下不需要）
+            if (state.mode != EditorMode.PREVIEW && !state.isLoading && state.toolbarActions.isNotEmpty()) {
+                EditorToolbar(
+                    actions = state.toolbarActions,
+                    onAction = { action ->
+                        if (action == MarkdownAction.IMAGE) {
+                            imagePicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        } else if (action == MarkdownAction.IMAGE_LINK) {
+                            showImageLinkDialog = true
+                        } else {
+                            actions.onToolbarAction(action)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                HorizontalDivider()
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                when {
+                    state.isLoading -> {
+                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    }
+
+                    state.mode == EditorMode.EDIT -> {
+                        EditorPane(
+                            state = state,
+                            actions = actions,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    state.mode == EditorMode.SPLIT -> {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            EditorPane(
+                                state = state,
+                                actions = actions,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                            VerticalDivider()
+                            MarkdownPreview(
+                                content = state.textFieldValue.text,
+                                fontSizes = state.fontSizes,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    }
+
+                    else -> {
+                        MarkdownPreview(
+                            content = state.textFieldValue.text,
+                            fontSizes = state.fontSizes,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun saveStatusText(state: EditorState): String = when {
+    state.isLoading -> "加载中…"
+    state.isSaving -> "保存中…"
+    state.isDirty -> "未保存"
+    else -> "已保存"
+}
+
+/** 输入网络图片链接与可选描述的弹窗，确认后在光标处插入 `![描述](url)`。 */
+@Composable
+private fun ImageLinkDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (url: String, description: String) -> Unit
+) {
+    var url by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    val trimmedUrl = url.trim()
+    val urlValid = isValidImageLink(trimmedUrl)
+    val showUrlError = trimmedUrl.isNotEmpty() && !urlValid
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "添加网络图片") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = "图片链接") },
+                    placeholder = { Text(text = "https://example.com/image.png") },
+                    singleLine = true,
+                    isError = showUrlError,
+                    supportingText = if (showUrlError) {
+                        { Text(text = "请输入 http:// 或 https:// 开头的有效链接") }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next
+                    )
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = "图片描述（可选）") },
+                    placeholder = { Text(text = "留空时使用「图片」") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(trimmedUrl, description) },
+                enabled = urlValid
+            ) {
+                Text(text = "插入")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "取消")
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditorPane(
+    state: EditorState,
+    actions: EditorActions,
+    modifier: Modifier = Modifier
+) {
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontFamily = FontFamily.Monospace,
+        fontSize = state.fontSizes.editorSp.sp,
+        lineHeight = (state.fontSizes.editorSp * 1.5f).sp,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    val value = state.textFieldValue
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var viewportHeight by remember { mutableIntStateOf(0) }
+
+    // 光标/内容/可视区域高度（键盘弹出会改变 viewportHeight）变化时，自动滚动让光标保持可见
+    LaunchedEffect(value.selection, value.text, layoutResult, viewportHeight) {
+        val layout = layoutResult ?: return@LaunchedEffect
+        if (viewportHeight <= 0) return@LaunchedEffect
+        val cursor = layout.getCursorRect(value.selection.end.coerceIn(0, value.text.length))
+        val margin = with(density) { 24.dp.toPx() }
+        val current = scrollState.value
+        val target = when {
+            cursor.bottom + margin > current + viewportHeight ->
+                cursor.bottom + margin - viewportHeight
+            cursor.top - margin < current -> cursor.top - margin
+            else -> return@LaunchedEffect
+        }
+        scrollState.animateScrollTo(target.toInt().coerceAtLeast(0))
+    }
+
+    Box(
+        modifier = modifier
+            .onSizeChanged { viewportHeight = it.height }
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = actions.onTextChange,
+            // 外层自行滚动（而不是依赖输入框内部滚动），这样键盘弹出/收起时能精确把光标滚入可视区域
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState),
+            textStyle = textStyle,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            onTextLayout = { layoutResult = it }
+        )
+        if (value.text.isEmpty()) {
+            Text(
+                text = "开始输入 Markdown…",
+                style = textStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorToolbar(
+    actions: List<MarkdownAction>,
+    onAction: (MarkdownAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        actions.forEach { action ->
+            IconButton(onClick = { onAction(action) }) {
+                if (action.symbol != null) {
+                    Text(
+                        text = action.symbol,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Icon(
+                        imageVector = action.icon(),
+                        contentDescription = action.label,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Box(modifier = Modifier.width(8.dp))
+    }
+}

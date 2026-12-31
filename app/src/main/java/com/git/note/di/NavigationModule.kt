@@ -1,12 +1,21 @@
 package com.git.note.di
 
 import com.git.note.navigation.AppNavigator
+import com.git.note.ui.screen.editor.EditorDestination
+import com.git.note.ui.screen.editor.EditorRoute
+import com.git.note.ui.screen.editor.rememberEditorCoordinator
+import com.git.note.ui.screen.font.FontSettingsDestination
+import com.git.note.ui.screen.font.FontSettingsRoute
+import com.git.note.ui.screen.font.rememberFontSettingsCoordinator
 import com.git.note.ui.screen.notes.NotesDestination
 import com.git.note.ui.screen.notes.NotesRoute
 import com.git.note.ui.screen.notes.rememberNotesCoordinator
 import com.git.note.ui.screen.settings.SettingsDestination
 import com.git.note.ui.screen.settings.SettingsRoute
 import com.git.note.ui.screen.settings.rememberSettingsCoordinator
+import com.git.note.ui.screen.toolbar.ToolbarSettingsDestination
+import com.git.note.ui.screen.toolbar.ToolbarSettingsRoute
+import com.git.note.ui.screen.toolbar.rememberToolbarSettingsCoordinator
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.parameter.parametersOf
@@ -34,6 +43,27 @@ val navigationModule = module {
     navigation<SettingsDestination> { router ->
         SettingsRoute(
             coordinator = rememberSettingsCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<EditorDestination> { router ->
+        EditorRoute(
+            coordinator = rememberEditorCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<ToolbarSettingsDestination> { router ->
+        ToolbarSettingsRoute(
+            coordinator = rememberToolbarSettingsCoordinator(
+                koinViewModel(parameters = { parametersOf(router) })
+            )
+        )
+    }
+    navigation<FontSettingsDestination> { router ->
+        FontSettingsRoute(
+            coordinator = rememberFontSettingsCoordinator(
                 koinViewModel(parameters = { parametersOf(router) })
             )
         )

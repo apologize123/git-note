@@ -25,7 +25,7 @@ class NotesViewModel(
     }
 
     /** 重新读取文件夹和当前文件夹下的笔记列表 */
-    private fun refresh() {
+    fun refresh() {
         val selectedFolder = _stateFlow.value.selectedFolder
         viewModelScope.launch {
             _stateFlow.update { it.copy(isLoading = true) }
@@ -50,9 +50,20 @@ class NotesViewModel(
         val folder = _stateFlow.value.selectedFolder
         viewModelScope.launch {
             noteRepository.createNote(folder)
-                .onSuccess { refresh() }
+                .onSuccess { note ->
+                    refresh()
+                    // 新建后直接进入编辑器（以「编辑」模式打开）
+                    _stateFlow.update {
+                        it.copy(pendingOpen = NoteOpenRequest(note.relativePath, startInEdit = true))
+                    }
+                }
                 .onFailure { showMessage(it.message ?: "创建笔记失败") }
         }
+    }
+
+    /** 待打开请求已由 UI 层处理（跳转完成） */
+    fun pendingOpenHandled() {
+        _stateFlow.update { it.copy(pendingOpen = null) }
     }
 
     // ---- 文件夹弹窗 ----

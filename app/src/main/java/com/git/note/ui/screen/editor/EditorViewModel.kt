@@ -1,0 +1,247 @@
+package com.git.note.ui.screen.editor
+
+import android.net.Uri
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.git.note.data.EditorPreferences
+import com.git.note.data.EditorSettings
+import com.git.note.data.NoteImageStore
+import com.git.note.data.NoteRepository
+import com.git.note.data.NoteTitle
+import com.git.note.ui.screen.editor.components.MarkdownAction
+import com.git.note.ui.screen.editor.components.applyMarkdownAction
+import com.git.note.ui.screen.editor.components.handleListContinuation
+import com.git.note.ui.screen.editor.components.insertImageLinkMarkdown
+import com.git.note.ui.screen.editor.components.insertImageMarkdown
+import com.git.note.ui.screen.editor.components.isValidImageLink
+import com.git.note.ui.screen.editor.components.resolveToolbarOrder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class EditorViewModel(
+    savedStateHandle: SavedStateHandle,
+    val router: EditorDestination,
+    private val noteRepository: NoteRepository,
+    private val imageStore: NoteImageStore,
+    private val editorPreferences: EditorPreferences
+) : ViewModel() {
+
+    private val _stateFlow: MutableStateFlow<EditorState> = MutableStateFlow(
+        EditorState(
+            relativePath = router.relativePath,
+            title = router.relativePath
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+                .removeSuffix(".md"),
+            // 新建笔记直接以「编辑」模式打开；否则恢复上次保存的模式
+            mode = if (router.startInEdit) EditorMode.EDIT else parseMode(editorPreferences.getEditorMode()),
+            toolbarActions = visibleToolbarActions(editorPreferences.settings.value),
+            fontSizes = editorPreferences.settings.value.fontSizes
+        )
+    )
+
+    val stateFlow: StateFlow<EditorState> = _stateFlow.asStateFlow()
+
+    private var autoSaveJob: Job? = null
+
+    init {
+        loadNote()
+        observeSettings()
+    }
+
+    /** 监听设置页的编辑器配置：工具栏顺序/显示内容、编辑器与预览字体大小 */
+    private fun observeSettings() {
+        viewModelScope.launch {
+            editorPreferences.settings.collect { settings ->
+                _stateFlow.update {
+                    it.copy(
+                        toolbarActions = visibleToolbarActions(settings),
+                        fontSizes = settings.fontSizes
+                    )
+                }
+            }
+        }
+    }
+
+    private fun visibleToolbarActions(settings: EditorSettings): List<MarkdownAction> =
+        resolveToolbarOrder(settings.toolbarOrder).filter { it.name !in settings.hiddenToolbarActions }
+
+    private fun parseMode(value: String?): EditorMode =
+        EditorMode.entries.firstOrNull { it.name == value } ?: EditorMode.EDIT
+
+    private fun loadNote() {
+        viewModelScope.launch {
+            _stateFlow.update { it.copy(isLoading = true) }
+            val result = noteRepository.readNote(router.relativePath)
+            val content = result.getOrElse { error ->
+                _stateFlow.update {
+                    it.copy(isLoading = false, message = error.message ?: "读取笔记失败")
+                }
+                return@launch
+            }
+            val derivedTitle = NoteTitle.fromMarkdown(content)
+            _stateFlow.update {
+                it.copy(
+                    textFieldValue = TextFieldValue(content, TextRange(content.length)),
+                    isLoading = false,
+                    isDirty = false,
+                    title = derivedTitle
+                )
+            }
+            // 已有笔记打开时，若文件名与内容推导出的标题不一致则同步重命名
+            val state = _stateFlow.value
+            if (fileNameOf(state.relativePath) != derivedTitle) {
+                noteRepository.renameNoteByTitle(state.relativePath, derivedTitle)
+                    .onSuccess { newPath ->
+                        _stateFlow.update { it.copy(relativePath = newPath, title = derivedTitle) }
+                    }
+                    .onFailure { error ->
+                        _stateFlow.update { it.copy(message = error.message ?: "重命名笔记失败") }
+                    }
+            }
+        }
+    }
+
+    private fun fileNameOf(relativePath: String): String =
+        relativePath.substringAfterLast('/').substringAfterLast('\\').removeSuffix(".md")
+
+    /** 来自输入框的文本变化：先处理列表自动续行，再更新状态。 */
+    fun onTextChange(value: TextFieldValue) {
+        val previous = _stateFlow.value.textFieldValue
+        val adjusted = handleListContinuation(previous, value) ?: value
+        updateText(adjusted)
+    }
+
+    fun onToolbarAction(action: MarkdownAction) {
+        updateText(applyMarkdownAction(_stateFlow.value.textFieldValue, action))
+    }
+
+    /** 从本机选择图片后调用：把图片复制到私有目录，并在光标处插入 Markdown 图片引用。 */
+    fun onImagePicked(uri: Uri) {
+        viewModelScope.launch {
+            imageStore.importImage(uri)
+                .onSuccess { relativePath ->
+                    updateText(insertImageMarkdown(_stateFlow.value.textFieldValue, relativePath))
+                }
+                .onFailure { error ->
+                    _stateFlow.update { it.copy(message = error.message ?: "添加图片失败") }
+                }
+        }
+    }
+
+    /** 插入网络图片：校验链接后在光标处写入 `![描述](url)`。 */
+    fun insertImageLink(url: String, description: String) {
+        if (!isValidImageLink(url)) {
+            _stateFlow.update { it.copy(message = "请输入以 http:// 或 https:// 开头的图片链接") }
+            return
+        }
+        updateText(insertImageLinkMarkdown(_stateFlow.value.textFieldValue, url, description))
+    }
+
+    private fun updateText(value: TextFieldValue) {
+        val contentChanged = value.text != _stateFlow.value.textFieldValue.text
+        // 标题随内容实时更新：优先一级标题，其次第一段正文（超长会截断）
+        val derivedTitle = if (contentChanged) NoteTitle.fromMarkdown(value.text) else _stateFlow.value.title
+        _stateFlow.update { state ->
+            state.copy(
+                textFieldValue = value,
+                title = derivedTitle,
+                isDirty = state.isDirty || contentChanged
+            )
+        }
+        if (contentChanged) scheduleAutoSave()
+    }
+
+    fun onModeChange(mode: EditorMode) {
+        if (_stateFlow.value.mode == mode) return
+        editorPreferences.setEditorMode(mode.name)
+        _stateFlow.update { it.copy(mode = mode) }
+    }
+
+    /** 循环切换模式：编辑 → 所见所得 → 预览 → 编辑 */
+    fun cycleMode() {
+        val modes = EditorMode.entries
+        val next = modes[(modes.indexOf(_stateFlow.value.mode) + 1) % modes.size]
+        onModeChange(next)
+    }
+
+    /** 输入停顿后自动保存。 */
+    private fun scheduleAutoSave() {
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch {
+            delay(AUTO_SAVE_DELAY_MS)
+            saveContent()
+        }
+    }
+
+    /** 立即保存全部未保存内容；[onDone] 在保存完成后回调（即使没有任何修改也会回调）。 */
+    fun saveNow(onDone: () -> Unit = {}) {
+        autoSaveJob?.cancel()
+        viewModelScope.launch {
+            saveContent()
+            onDone()
+        }
+    }
+
+    /**
+     * 将当前内容写入文件，并按内容推导的标题重命名 .md 文件。
+     * 使用 NonCancellable 保证即使 ViewModel 被清理
+     * （例如用户直接返回导致页面销毁）也不会中途取消写入。
+     */
+    private suspend fun saveContent() {
+        val snapshot = _stateFlow.value
+        if (!snapshot.isDirty) return
+        val content = snapshot.textFieldValue.text
+        val desiredTitle = NoteTitle.fromMarkdown(content)
+        _stateFlow.update { it.copy(isSaving = true) }
+
+        var newPath = snapshot.relativePath
+        var failure: Throwable? = null
+        withContext(NonCancellable + Dispatchers.IO) {
+            noteRepository.saveNote(snapshot.relativePath, content)
+                .onFailure { failure = it }
+                .onSuccess {
+                    noteRepository.renameNoteByTitle(snapshot.relativePath, desiredTitle)
+                        .onSuccess { path -> newPath = path }
+                        .onFailure { failure = it }
+                }
+        }
+
+        val error = failure
+        if (error != null) {
+            _stateFlow.update {
+                it.copy(isSaving = false, message = error.message ?: "保存失败")
+            }
+        } else {
+            _stateFlow.update { state ->
+                // 保存期间用户可能继续输入，内容不一致时仍视为未保存，且不用旧标题覆盖新标题
+                val stale = state.textFieldValue.text != content
+                state.copy(
+                    relativePath = newPath,
+                    title = if (stale) state.title else desiredTitle,
+                    isSaving = false,
+                    isDirty = stale
+                )
+            }
+        }
+    }
+
+    fun messageShown() {
+        _stateFlow.update { it.copy(message = null) }
+    }
+
+    private companion object {
+        const val AUTO_SAVE_DELAY_MS = 700L
+    }
+}

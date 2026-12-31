@@ -1,6 +1,9 @@
 package com.git.note.ui.screen.settings
 
 import androidx.navigation3.runtime.NavKey
+import com.git.note.data.AppAboutInfo
+import com.git.note.data.EditorFontSizes
+import com.git.note.ui.screen.editor.components.MarkdownAction
 import kotlinx.serialization.Serializable
 
 
@@ -14,7 +17,17 @@ data object SettingsDestination : NavKey
  * UI State that represents SettingsScreen
  **/
 data class SettingsState(
-    val title: String = "设置"
+    val title: String = "设置",
+    /** 工具栏当前显示的按钮数量 */
+    val visibleToolbarCount: Int = MarkdownAction.entries.size,
+    /** 工具栏全部按钮数量 */
+    val totalToolbarCount: Int = MarkdownAction.entries.size,
+    /** 字体大小（用于展示摘要） */
+    val fontSizes: EditorFontSizes = EditorFontSizes(),
+    /** 应用信息（来自当前安装包与项目配置，用于「关于」卡片摘要与弹窗） */
+    val aboutInfo: AppAboutInfo? = null,
+    /** 是否显示「关于」弹窗 */
+    val isAboutDialogVisible: Boolean = false
 )
 
 /**
@@ -22,7 +35,13 @@ data class SettingsState(
  * passed to the coordinator to handle
  **/
 data class SettingsActions(
-    val onBack: () -> Unit = {}
+    val onBack: () -> Unit = {},
+    /** 打开工具栏配置页（编辑工具栏内容与顺序） */
+    val onOpenToolbarSettings: () -> Unit = {},
+    /** 打开字体大小配置页 */
+    val onOpenFontSettings: () -> Unit = {},
+    /** 打开「关于」弹窗 */
+    val onShowAbout: () -> Unit = {},
+    /** 关闭「关于」弹窗 */
+    val onDismissAbout: () -> Unit = {}
 )
-
-

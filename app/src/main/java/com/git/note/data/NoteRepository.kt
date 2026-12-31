@@ -22,10 +22,10 @@ class NoteRepository(private val rootDir: File) {
     private val notesRoot: File
         get() = rootDir.also { it.mkdirs() }
 
-    /** 所有文件夹，按名称排序。 */
+    /** 所有文件夹，按名称排序（图片目录 media 不对用户展示）。 */
     suspend fun getFolders(): List<NoteFolder> = withContext(Dispatchers.IO) {
         notesRoot.listFiles()
-            ?.filter { it.isDirectory && !it.name.startsWith(".") }
+            ?.filter { it.isDirectory && !it.name.startsWith(".") && !it.name.equals(NoteImageStore.MEDIA_DIR, ignoreCase = true) }
             ?.sortedBy { it.name.lowercase() }
             ?.map { NoteFolder(it.name) }
             .orEmpty()
@@ -105,10 +105,65 @@ class NoteRepository(private val rootDir: File) {
         }
     }
 
+    /** 读取单篇笔记内容（UTF-8）。 */
+    suspend fun readNote(relativePath: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = resolveNoteFile(relativePath)
+            check(file.isFile) { "笔记不存在" }
+            file.readText()
+        }
+    }
+
+    /** 保存单篇笔记内容（覆盖写入 UTF-8）。 */
+    suspend fun saveNote(relativePath: String, content: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = resolveNoteFile(relativePath)
+            check(file.parentFile?.isDirectory == true) { "笔记所在文件夹不存在" }
+            file.writeText(content)
+        }
+    }
+
+    /**
+     * 按内容推导的标题重命名笔记文件（保持所在文件夹不变），返回新的相对路径。
+     * 文件名与 [title] 一致时不做任何操作，直接返回原路径。
+     */
+    suspend fun renameNoteByTitle(relativePath: String, title: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val source = resolveNoteFile(relativePath)
+            check(source.isFile) { "笔记不存在" }
+            val dir = source.parentFile ?: error("笔记所在文件夹不存在")
+            if (source.nameWithoutExtension == title) return@runCatching relativePath
+            val target = uniqueNoteFile(dir, title)
+            check(source.renameTo(target)) { "重命名笔记失败" }
+            target.relativeTo(notesRoot).path
+        }
+    }
+
+    /** 同目录下不冲突的笔记文件（标题重复时追加 " (2)"、" (3)"…）。 */
+    private fun uniqueNoteFile(dir: File, title: String): File {
+        var candidate = File(dir, "$title.md")
+        var index = 2
+        while (candidate.exists()) {
+            candidate = File(dir, "$title ($index).md")
+            index++
+        }
+        return candidate
+    }
+
+    /** 将相对路径解析为 notes 根目录内的 .md 文件，防止越权访问其他目录。 */
+    private fun resolveNoteFile(relativePath: String): File {
+        val root = notesRoot.canonicalFile
+        val file = File(root, relativePath).canonicalFile
+        check(file.path.startsWith(root.path + File.separator)) { "非法的笔记路径" }
+        check(file.isMarkdown()) { "非法的笔记路径" }
+        return file
+    }
+
     private fun validateFolderName(name: String): String {
         val folderName = name.trim()
         check(folderName.isNotEmpty()) { "文件夹名称不能为空" }
         check(folderName != ALL_NOTES_NAME) { "「$ALL_NOTES_NAME」为保留名称" }
+        check(!folderName.equals(NoteImageStore.MEDIA_DIR, ignoreCase = true)) { "「${NoteImageStore.MEDIA_DIR}」为保留名称" }
         check(folderName.length <= MAX_FOLDER_NAME_LENGTH) { "文件夹名称不能超过 $MAX_FOLDER_NAME_LENGTH 个字符" }
         check(!folderName.startsWith(".")) { "名称不能以 . 开头" }
         check(folderName.none { it in ILLEGAL_NAME_CHARS }) { "名称不能包含 \\ / : * ? \" < > |" }

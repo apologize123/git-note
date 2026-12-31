@@ -26,6 +26,16 @@ sealed interface FolderDialog {
 }
 
 /**
+ * 待执行的打开笔记请求（由 ViewModel 根据操作结果发出，UI 层 Actions 执行跳转）
+ *
+ * @param startInEdit 是否强制以「编辑」模式打开（新建笔记时直接进入编辑）
+ */
+data class NoteOpenRequest(
+    val relativePath: String,
+    val startInEdit: Boolean = false
+)
+
+/**
  * UI State that represents NotesScreen
  **/
 data class NotesState(
@@ -37,7 +47,9 @@ data class NotesState(
     val isLoading: Boolean = false,
     /** 一次性提示消息（Snackbar） */
     val message: String? = null,
-    val folderDialog: FolderDialog? = null
+    val folderDialog: FolderDialog? = null,
+    /** 待打开的笔记（如新建笔记后直接进入编辑器） */
+    val pendingOpen: NoteOpenRequest? = null
 )
 
 /**
@@ -51,6 +63,11 @@ data class NotesActions(
     val onSelectFolder: (String?) -> Unit = {},
     /** 新建一篇 Markdown 笔记 */
     val onAddNote: () -> Unit = {},
+    /** 打开某篇笔记的编辑器 */
+    val onOpenNote: (String) -> Unit = {},
+    /** 执行 ViewModel 发出的待打开请求（如新建笔记后直接进入编辑器） */
+    val onOpenPendingNote: (NoteOpenRequest) -> Unit = {},
+    val onPendingOpenHandled: () -> Unit = {},
     val onRequestCreateFolder: () -> Unit = {},
     val onRequestRenameFolder: (String) -> Unit = {},
     val onRequestDeleteFolder: (String) -> Unit = {},

@@ -139,7 +139,8 @@ fun NotesScreen(
                 notes = state.notes,
                 isLoading = state.isLoading,
                 selectedFolder = state.selectedFolder,
-                contentPadding = innerPadding
+                contentPadding = innerPadding,
+                onOpenNote = actions.onOpenNote
             )
         }
     }
@@ -154,7 +155,8 @@ private fun NotesListContent(
     notes: List<Note>,
     isLoading: Boolean,
     selectedFolder: String?,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    onOpenNote: (String) -> Unit
 ) {
     when {
         isLoading && notes.isEmpty() -> {
@@ -209,7 +211,8 @@ private fun NotesListContent(
                 items(notes, key = { it.relativePath }) { note ->
                     NoteListItem(
                         note = note,
-                        showFolder = selectedFolder == null
+                        showFolder = selectedFolder == null,
+                        onClick = { onOpenNote(note.relativePath) }
                     )
                 }
             }
@@ -217,12 +220,14 @@ private fun NotesListContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NoteListItem(
     note: Note,
-    showFolder: Boolean
+    showFolder: Boolean,
+    onClick: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

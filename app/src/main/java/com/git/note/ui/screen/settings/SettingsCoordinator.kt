@@ -13,7 +13,9 @@ class SettingsCoordinator(
 ) {
     val screenStateFlow = viewModel.stateFlow
 
+    fun showAbout() = viewModel.showAbout()
 
+    fun dismissAbout() = viewModel.dismissAbout()
 }
 
 @Composable

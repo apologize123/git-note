@@ -1,8 +1,11 @@
 package com.git.note.di
 
 import com.git.note.ui.screen.app.AppViewModel
+import com.git.note.ui.screen.editor.EditorViewModel
+import com.git.note.ui.screen.font.FontSettingsViewModel
 import com.git.note.ui.screen.notes.NotesViewModel
 import com.git.note.ui.screen.settings.SettingsViewModel
+import com.git.note.ui.screen.toolbar.ToolbarSettingsViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
@@ -13,4 +16,7 @@ val viewModelModule = module {
     viewModelOf(::AppViewModel)
     viewModelOf(::NotesViewModel)
     viewModelOf(::SettingsViewModel)
+    viewModelOf(::EditorViewModel)
+    viewModelOf(::ToolbarSettingsViewModel)
+    viewModelOf(::FontSettingsViewModel)
 }

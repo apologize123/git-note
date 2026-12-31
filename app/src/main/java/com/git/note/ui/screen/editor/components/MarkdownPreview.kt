@@ -1,0 +1,156 @@
+package com.git.note.ui.screen.editor.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import com.git.note.data.EditorFontSizes
+import com.git.note.data.NoteImageStore
+import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.ImageData
+import com.mikepenz.markdown.model.ImageTransformer
+import com.mikepenz.markdown.model.MarkdownTypography
+import com.mikepenz.markdown.model.rememberMarkdownState
+import org.koin.compose.koinInject
+
+/**
+ * Markdown 渲染预览（支持 GFM：标题、列表、表格、代码块、引用等）。
+ * - 使用 retainState 在内容变化时保留上一次解析结果，避免实时输入时闪烁；
+ * - 文本可长按选择、复制（SelectionContainer）；
+ * - 通过 [LocalImageTransformer] 加载笔记私有目录中的本机图片（`media/xxx.jpg`）；
+ * - 正文与一~六级标题字号跟随设置页配置的 [EditorFontSizes]。
+ */
+@Composable
+fun MarkdownPreview(
+    content: String,
+    modifier: Modifier = Modifier,
+    fontSizes: EditorFontSizes = EditorFontSizes()
+) {
+    val imageStore = koinInject<NoteImageStore>()
+    val imageTransformer = remember(imageStore) { LocalImageTransformer(imageStore) }
+    val markdownState = rememberMarkdownState(content = content, retainState = true)
+    val scrollState = rememberScrollState()
+    val typography = markdownTypographyFor(fontSizes)
+
+    SelectionContainer(modifier = modifier) {
+        Box(modifier = Modifier.verticalScroll(scrollState)) {
+            Markdown(
+                markdownState = markdownState,
+                colors = markdownColor(),
+                typography = typography,
+                imageTransformer = imageTransformer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            )
+        }
+    }
+}
+
+/** 根据设置的字号生成预览排版：正文字号作用于正文/段落/列表/表格/引用，一级~六级标题各自可调。 */
+@Composable
+private fun markdownTypographyFor(fontSizes: EditorFontSizes): MarkdownTypography {
+    val base = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = fontSizes.previewBodySp.sp,
+        lineHeight = fontSizes.previewBodyLineHeightSp.sp
+    )
+    val codeSize = (fontSizes.previewBodySp - 1f).coerceAtLeast(8f)
+    val code = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = FontFamily.Monospace,
+        fontSize = codeSize.sp,
+        lineHeight = (codeSize * 1.4f).sp
+    )
+    fun headingStyle(baseStyle: androidx.compose.ui.text.TextStyle, level: Int) = baseStyle.copy(
+        fontSize = fontSizes.headingSp(level).sp,
+        lineHeight = (fontSizes.headingSp(level) * 1.25f).sp
+    )
+    val material = MaterialTheme.typography
+    return markdownTypography(
+        h1 = headingStyle(material.displayLarge, 1),
+        h2 = headingStyle(material.displayMedium, 2),
+        h3 = headingStyle(material.displaySmall, 3),
+        h4 = headingStyle(material.headlineMedium, 4),
+        h5 = headingStyle(material.headlineSmall, 5),
+        h6 = headingStyle(material.titleLarge, 6),
+        text = base,
+        paragraph = base,
+        ordered = base,
+        bullet = base,
+        list = base,
+        table = base,
+        code = code,
+        inlineCode = base.copy(fontFamily = FontFamily.Monospace),
+        quote = base.copy(fontStyle = FontStyle.Italic)
+    )
+}
+
+/**
+ * 将 Markdown 图片链接解析为 notes 目录内的本地文件，或网络图片地址（http/https），
+ * 并用 Coil 异步加载；其他无法识别的链接返回 null（不渲染）。
+ */
+private class LocalImageTransformer(
+    private val imageStore: NoteImageStore
+) : ImageTransformer {
+
+    @Composable
+    override fun transform(link: String): ImageData? {
+        val raw = link.trim()
+        val file = remember(raw) { imageStore.resolveLocalFile(raw) }
+        val data: Any? = when {
+            file != null -> file
+            isRemoteImageLink(raw) -> raw
+            else -> null
+        } ?: return null
+        val context = LocalPlatformContext.current
+        val painter = rememberAsyncImagePainter(
+            model = ImageRequest.Builder(context)
+                .data(data)
+                // 本地图片按原始尺寸加载，网络图片按屏宽解码以节省内存
+                .apply { if (file != null) size(coil3.size.Size.ORIGINAL) }
+                .build()
+        )
+        return ImageData(
+            painter = painter,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 96.dp),
+            contentScale = ContentScale.Fit
+        )
+    }
+
+    private fun isRemoteImageLink(link: String): Boolean {
+        val lower = link.lowercase()
+        return lower.startsWith("http://") || lower.startsWith("https://")
+    }
+
+    @Composable
+    override fun intrinsicSize(painter: Painter): Size {
+        if (painter is AsyncImagePainter) {
+            val state by painter.state.collectAsState()
+            state.painter?.intrinsicSize?.let { return it }
+        }
+        return painter.intrinsicSize
+    }
+}
