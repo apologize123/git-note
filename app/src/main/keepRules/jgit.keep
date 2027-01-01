@@ -1,0 +1,6 @@
+# JGit 引用了 Android 运行时不存在的可选 JDK 管理/认证 API（仅桌面 JVM 使用）。
+# 这些路径在 Android 上不会被调用，仅需避免 R8 因缺失类而中断构建。
+-dontwarn java.lang.ProcessHandle
+-dontwarn java.lang.management.**
+-dontwarn javax.management.**
+-dontwarn org.ietf.jgss.**

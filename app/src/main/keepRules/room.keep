@@ -1,0 +1,5 @@
+# 生成的 Room 数据库实现类通过反射按类名和无参构造函数加载。
+# WorkManager 仍依赖 Room 2（androidx.room.RoomDatabase），应用自身使用 Room 3（androidx.room3.RoomDatabase），
+# 两者都需要保留数据库子类名称以及生成实现类的无参构造函数。
+-keep class * extends androidx.room.RoomDatabase { void <init>(); }
+-keep class * extends androidx.room3.RoomDatabase { void <init>(); }

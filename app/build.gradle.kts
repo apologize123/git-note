@@ -61,8 +61,8 @@ android {
             }
             isShrinkResources = true
             optimization {
+                // 对整个应用启用 R8 代码与资源优化；不要使用实验性 packageScope 局部优化
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
