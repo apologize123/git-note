@@ -28,7 +28,7 @@ class NoteRepository(
 ) {
 
     private val notesRoot: File
-        get() = rootDir.also { it.mkdirs() }
+        get() = rootDir.canonicalFile.also { it.mkdirs() }
 
     private fun currentImageDir(): String =
         editorPreferences?.settings?.value?.imageDir
@@ -227,7 +227,7 @@ class NoteRepository(
                     val source = resolveNoteFile(relativePath)
                     check(source.isFile) { "笔记不存在" }
                     val dir = source.parentFile ?: error("笔记所在文件夹不存在")
-                    if (source.nameWithoutExtension == title) return@runCatching relativePath
+                    if (source.nameWithoutExtension.matchesNoteTitle(title)) return@runCatching relativePath
                     val target = uniqueNoteFile(dir, title)
                     check(source.renameTo(target)) { "重命名笔记失败" }
                     val newPath = target.relativeTo(notesRoot).path
@@ -349,6 +349,17 @@ class NoteRepository(
                 .joinToString("\n")
         }
         return if (content.isBlank()) "# $title\n\n" else "# $title\n\n$content"
+    }
+
+    /**
+     * 文件名是否已与标题对应：完全一致，或是 [uniqueNoteFile] 生成的重名副本
+     * `标题 (2)`、`标题 (3)`…，避免每次打开/保存都在 `(2)`、`(3)` 之间来回改名。
+     */
+    private fun String.matchesNoteTitle(title: String): Boolean {
+        if (this == title) return true
+        val prefix = "$title ("
+        if (!startsWith(prefix) || !endsWith(")")) return false
+        return substring(prefix.length, length - 1).toIntOrNull()?.let { it >= 2 } == true
     }
 
     /** 同目录下不冲突的笔记文件（标题重复时追加 " (2)"、" (3)"…）。 */

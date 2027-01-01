@@ -103,6 +103,26 @@ class GitManagerTest {
     }
 
     @Test
+    fun `push updates remote tracking status without waiting for another fetch`() {
+        val (storeA, gitA) = remoteRepo("a")
+        storeA.writeText("shared.md", "base\n")
+        gitA.commitAll("base")
+        gitA.push("main", null)
+
+        // Simulate a subsequent sync after the remote branch already existed:
+        // fetch updates the remote-tracking ref, a new local commit is made and pushed.
+        gitA.fetch("main", null)
+        storeA.writeText("shared.md", "second\n")
+        gitA.commitAll("second")
+        assertEquals(PushOutcome.OK, gitA.push("main", null))
+
+        val status = gitA.status("main")
+        assertFalse(status.dirty)
+        assertEquals(0, status.ahead)
+        assertEquals(0, status.behind)
+    }
+
+    @Test
     fun `diverged edits conflict and keeping ours resolves with the local version`() {
         val (storeA, gitA) = remoteRepo("a")
         storeA.writeText("shared.md", "base\n")

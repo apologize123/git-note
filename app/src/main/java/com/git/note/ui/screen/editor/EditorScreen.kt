@@ -6,13 +6,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +62,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +74,8 @@ import com.git.note.ui.screen.editor.components.MarkdownPreview
 import com.git.note.ui.screen.editor.components.icon
 import com.git.note.ui.screen.editor.components.isValidImageLink
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,8 +113,7 @@ fun EditorScreen(
     }
 
     Scaffold(
-        // edge-to-edge 下让整个编辑器避开输入法，避免键盘遮挡编辑内容
-        modifier = Modifier.imePadding(),
+        modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = {
@@ -142,12 +150,15 @@ fun EditorScreen(
                 }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.snapImePadding()) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                // 仅让内容区避开输入法，顶栏不随键盘动画重新布局
+                .snapImePadding()
         ) {
             // 快捷操作栏（预览模式下不需要）
             if (state.mode != EditorMode.PREVIEW && !state.isLoading && state.toolbarActions.isNotEmpty()) {
@@ -223,6 +234,19 @@ fun EditorScreen(
         }
     }
 }
+
+/**
+ * 按输入法动画的**目标**高度留出底部空间，而不是按逐帧变化的 `WindowInsets.ime` 高度。
+ *
+ * `imePadding()` 会在键盘弹出/收起的整个动画期间每帧改变内边距，导致编辑器每帧重新测量、
+ * 重新绘制整篇长文本，这正是一次键盘弹出掉几十帧的主要原因。改用 [WindowInsets.imeAnimationTarget]
+ * 后，内边距只在动画开始时一次性变到最终高度（收起时同理），键盘本身的滑动仍由系统完成，
+ * 应用侧动画期间不再逐帧布局/重绘。编辑区只需在这一次高度变化后把光标滚入视野即可。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Modifier.snapImePadding(): Modifier =
+    windowInsetsPadding(WindowInsets.imeAnimationTarget.only(WindowInsetsSides.Bottom))
 
 private fun saveStatusText(state: EditorState): String = when {
     state.isLoading -> "加载中…"
@@ -309,15 +333,16 @@ private fun EditorPane(
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    // 用 StateFlow 而不是 Compose State 记录视口高度：键盘弹出动画期间尺寸每帧变化，
-    // 不触发重组；等动画稳定后再统一把光标滚入视野，避免每帧重启滚动动画造成卡顿。
+    // 用 StateFlow 而不是 Compose State 记录视口高度：高度变化只触发一次滚动，不引起重组。
     val viewportHeightFlow = remember { MutableStateFlow(0) }
 
-    suspend fun scrollCursorIntoView() {
-        val layout = layoutResult ?: return
-        val viewportHeight = viewportHeightFlow.value
-        if (viewportHeight <= 0) return
-        val cursorIndex = value.selection.end.coerceIn(0, value.text.length)
+    suspend fun scrollCursorIntoView(
+        layout: TextLayoutResult?,
+        textValue: TextFieldValue,
+        viewportHeight: Int
+    ) {
+        if (layout == null || viewportHeight <= 0) return
+        val cursorIndex = textValue.selection.end.coerceIn(0, textValue.text.length)
         // 文本刚变化时 layoutResult 可能仍是上一帧的布局，先保证偏移量不超过旧布局长度
         if (cursorIndex > layout.layoutInput.text.length) return
         val cursor = layout.getCursorRect(cursorIndex)
@@ -336,34 +361,22 @@ private fun EditorPane(
 
     // 光标/内容变化：立即把光标滚动到可视区域
     LaunchedEffect(value.selection, value.text, layoutResult) {
-        scrollCursorIntoView()
+        scrollCursorIntoView(layoutResult, value, viewportHeightFlow.value)
     }
 
-    // 键盘弹出/收起导致的视口高度变化：跟随每一帧尺寸变化直接滚动（不做延迟/动画），
-    // 让内容与键盘动画同步上移；避免延迟到键盘结束后一次性跳屏，也避免逐帧重启动画造成卡顿
+    // 键盘弹出/收起（以及工具栏显隐）导致编辑区高度变化时，滚动一次让光标保持可见。
+    // 输入法内边距由 EditorScreen 的 snapImePadding 按动画目标高度一次性调整，视口高度
+    // 不会在键盘动画期间逐帧变化，因此这里只做一次滚动，不再逐帧滚动或等待固定延时。
     val latestValue by rememberUpdatedState(value)
     val latestLayout by rememberUpdatedState(layoutResult)
     LaunchedEffect(Unit) {
         viewportHeightFlow
             .drop(1)
-            .collectLatest {
-                val layout = latestLayout ?: return@collectLatest
-                val vh = viewportHeightFlow.value
-                if (vh <= 0) return@collectLatest
-                val cursorIndex = latestValue.selection.end.coerceIn(0, latestValue.text.length)
-                // 视口变化与文本变化可能同时发生：layout 可能落后于最新文本，避免越界崩溃
-                if (cursorIndex > layout.layoutInput.text.length) return@collectLatest
-                val cursor = layout.getCursorRect(cursorIndex)
-                val margin = with(density) { 24.dp.toPx() }
-                val current = scrollState.value
-                val target = when {
-                    cursor.bottom + margin > current + vh ->
-                        (cursor.bottom + margin - vh).toInt()
-                    cursor.top - margin < current ->
-                        (cursor.top - margin).toInt()
-                    else -> return@collectLatest
-                }
-                scrollState.scrollTo(target.coerceAtLeast(0))
+            .distinctUntilChanged()
+            .collect { viewportHeight ->
+                // 等一帧，确保这次尺寸变化对应的文本布局已经完成
+                withFrameNanos { }
+                scrollCursorIntoView(latestLayout, latestValue, viewportHeight)
             }
     }
 

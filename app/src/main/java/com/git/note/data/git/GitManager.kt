@@ -488,8 +488,10 @@ class GitManager(
                 for (update in result.remoteUpdates) {
                     if (update.remoteName != target) continue
                     return@api when (update.status) {
-                        RemoteRefUpdate.Status.OK, RemoteRefUpdate.Status.UP_TO_DATE ->
+                        RemoteRefUpdate.Status.OK, RemoteRefUpdate.Status.UP_TO_DATE -> {
+                            updateRemoteTrackingRefAfterPush(git, branch)
                             PushOutcome.OK
+                        }
 
                         // Some lightweight servers (e.g. `gitf`) omit the `report-status`
                         // capability from receive-pack, so JGit can never receive a final status
@@ -502,6 +504,7 @@ class GitManager(
                                 runCatching { remoteHeads(url, token)[target]?.name }.getOrNull()
                             }
                             if (localId != null && localId == remoteId) {
+                                updateRemoteTrackingRefAfterPush(git, branch)
                                 PushOutcome.OK
                             } else {
                                 PushOutcome.REJECTED_NON_FAST_FORWARD
@@ -559,10 +562,25 @@ class GitManager(
                 .setForce(true)
             applyAuth(command, token)
             command.call()
+            updateRemoteTrackingRefAfterPush(git, branch)
             Unit
         } finally {
             git.close()
         }
+    }
+
+    /**
+     * JGit's push does not advance `refs/remotes/origin/<branch>` like the Git CLI does.
+     * Without this, [status] compares HEAD against the pre-push remote ref and keeps reporting
+     * `ahead > 0` until the next fetch, leaving the notes sync button stuck on "待推送" after
+     * a successful sync until the user taps sync a second time.
+     */
+    private fun updateRemoteTrackingRefAfterPush(git: Git, branch: String) {
+        val repo = git.repository
+        val localId = repo.resolve("refs/heads/$branch") ?: return
+        val update = repo.updateRef(remoteRef(branch))
+        update.setNewObjectId(localId)
+        update.forceUpdate()
     }
 
     private fun open(): Git = Git.open(root)
