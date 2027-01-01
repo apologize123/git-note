@@ -4,3 +4,14 @@
 -dontwarn java.lang.management.**
 -dontwarn javax.management.**
 -dontwarn org.ietf.jgss.**
+
+# JGit 的翻译包（JGitText、RepoText、DfsText 等）通过反射创建实例并按类名加载
+# 同路径下的 .properties 资源，同时反射回填所有 public static String 字段。
+# 必须保留类名、构造函数与字段名，否则 R8 压缩后会出现 NoSuchMethodException / 资源加载失败。
+-keep class * extends org.eclipse.jgit.nls.TranslationBundle {
+    *;
+}
+
+# JGit 内部依赖类名解析、服务加载与反射访问，完整 R8 优化下必须保留类名与成员，
+# 否则 Release 包在连接远端或打开仓库时会出现 NoClassDefFoundError / 连接异常。
+-keep class org.eclipse.jgit.** { *; }
