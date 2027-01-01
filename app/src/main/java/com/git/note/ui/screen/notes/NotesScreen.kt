@@ -102,6 +102,7 @@ fun NotesScreen(
         drawerContent = {
             NotesDrawer(
                 folders = state.folders,
+                allNotesCount = state.allNotesCount,
                 selectedFolder = state.selectedFolder,
                 onSelectFolder = { folder ->
                     actions.onSelectFolder(folder)
@@ -593,7 +594,8 @@ private fun NotesScreenPreview() {
         NotesScreen(
             state = NotesState(
                 title = "全部笔记",
-                folders = listOf(NoteFolder("工作"), NoteFolder("生活")),
+                allNotesCount = 3,
+                folders = listOf(NoteFolder("工作", noteCount = 1), NoteFolder("生活", noteCount = 1)),
                 notes = listOf(
                     Note(
                         title = "未命名笔记",

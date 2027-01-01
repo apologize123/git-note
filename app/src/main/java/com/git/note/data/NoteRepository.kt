@@ -33,8 +33,20 @@ class NoteRepository(
         notesRoot.listFiles()
             ?.filter { it.isDirectory && !it.name.startsWith(".") && !it.name.equals(NoteImageStore.MEDIA_DIR, ignoreCase = true) }
             ?.sortedBy { it.name.lowercase() }
-            ?.map { NoteFolder(it.name) }
+            ?.map { dir ->
+                val count = dir.listFiles()
+                    ?.count { it.isFile && it.isMarkdown() && !it.name.startsWith(".") }
+                    ?: 0
+                NoteFolder(name = dir.name, noteCount = count)
+            }
             .orEmpty()
+    }
+
+    /** 统计全部 Markdown 笔记数量（包含根目录与所有文件夹）。 */
+    suspend fun countAllNotes(): Int = withContext(Dispatchers.IO) {
+        notesRoot.walkTopDown()
+            .onEnter { !it.name.startsWith(".") }
+            .count { it.isFile && it.isMarkdown() && !it.name.startsWith(".") }
     }
 
     /**

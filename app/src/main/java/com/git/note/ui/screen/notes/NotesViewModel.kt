@@ -102,7 +102,15 @@ class NotesViewModel(
             _stateFlow.update { it.copy(isLoading = true) }
             val folders = noteRepository.getFolders()
             val notes = noteRepository.getNotes(selectedFolder)
-            _stateFlow.update { it.copy(folders = folders, notes = notes, isLoading = false) }
+            val allNotesCount = noteRepository.countAllNotes()
+            _stateFlow.update {
+                it.copy(
+                    folders = folders,
+                    notes = notes,
+                    allNotesCount = allNotesCount,
+                    isLoading = false
+                )
+            }
             try {
                 // 同步磁盘最新内容到搜索索引（覆盖 Git 同步、外部修改等）
                 noteIndexRepository.syncFromDisk()

@@ -45,6 +45,8 @@ enum class SyncNavTarget { GIT_SETTINGS, GIT_CONFLICT }
 data class NotesState(
     val title: String = "全部笔记",
     val folders: List<NoteFolder> = emptyList(),
+    /** 全部笔记数量（用于抽屉「全部笔记」展示） */
+    val allNotesCount: Int = 0,
     val notes: List<Note> = emptyList(),
     /** 当前选中的文件夹；null 表示「全部笔记」 */
     val selectedFolder: String? = null,

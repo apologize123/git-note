@@ -4,7 +4,9 @@ package com.git.note.data
  * 笔记文件夹（对应 notes 目录下的一个子目录）。
  */
 data class NoteFolder(
-    val name: String
+    val name: String,
+    /** 文件夹内直接包含的 Markdown 笔记数量（用于抽屉展示） */
+    val noteCount: Int = 0
 )
 
 /**
