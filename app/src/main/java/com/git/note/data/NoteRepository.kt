@@ -218,7 +218,8 @@ class NoteRepository(
 
     /**
      * 按内容推导的标题重命名笔记文件（保持所在文件夹不变），返回新的相对路径。
-     * 文件名与 [title] 一致时不做任何操作，直接返回原路径。
+     * 文件名已与 [title] 对应时不做任何操作；目标文件名已被同目录其他笔记占用时也保持原名，
+     * 不自动追加 `(2)` 生成副本（手动重命名仍由 [renameNote] 明确提示重名）。
      */
     suspend fun renameNoteByTitle(relativePath: String, title: String): Result<String> =
         withContext(Dispatchers.IO) {
@@ -228,7 +229,8 @@ class NoteRepository(
                     check(source.isFile) { "笔记不存在" }
                     val dir = source.parentFile ?: error("笔记所在文件夹不存在")
                     if (source.nameWithoutExtension.matchesNoteTitle(title)) return@runCatching relativePath
-                    val target = uniqueNoteFile(dir, title)
+                    val target = File(dir, "$title.md")
+                    if (target.exists()) return@runCatching relativePath
                     check(source.renameTo(target)) { "重命名笔记失败" }
                     val newPath = target.relativeTo(notesRoot).path
                     notePinPreferences?.renamePath(relativePath, newPath)
@@ -352,25 +354,14 @@ class NoteRepository(
     }
 
     /**
-     * 文件名是否已与标题对应：完全一致，或是 [uniqueNoteFile] 生成的重名副本
-     * `标题 (2)`、`标题 (3)`…，避免每次打开/保存都在 `(2)`、`(3)` 之间来回改名。
+     * 文件名是否已与标题对应：完全一致，或是历史版本自动重名时生成的副本名
+     * `标题 (2)`、`标题 (3)`…；已有副本保持稳定，但不再新生成这类副本文件。
      */
     private fun String.matchesNoteTitle(title: String): Boolean {
         if (this == title) return true
         val prefix = "$title ("
         if (!startsWith(prefix) || !endsWith(")")) return false
         return substring(prefix.length, length - 1).toIntOrNull()?.let { it >= 2 } == true
-    }
-
-    /** 同目录下不冲突的笔记文件（标题重复时追加 " (2)"、" (3)"…）。 */
-    private fun uniqueNoteFile(dir: File, title: String): File {
-        var candidate = File(dir, "$title.md")
-        var index = 2
-        while (candidate.exists()) {
-            candidate = File(dir, "$title ($index).md")
-            index++
-        }
-        return candidate
     }
 
     /** 将相对路径解析为 notes 根目录内的 .md 文件，防止越权访问其他目录。 */

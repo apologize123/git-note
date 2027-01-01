@@ -18,7 +18,9 @@ data class EditorDestination(
     val relativePath: String,
     val startInEdit: Boolean = false,
     /** 从搜索结果打开时传入的关键字：进入编辑器后高亮全部出现位置并滚动到第一处 */
-    val highlightKeyword: String? = null
+    val highlightKeyword: String? = null,
+    /** 是否禁止按内容标题自动重命名文件（解决 Git 冲突时编辑原路径文件） */
+    val preserveFileName: Boolean = false
 ) : NavKey
 
 /** 编辑器显示模式 */

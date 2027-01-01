@@ -154,6 +154,36 @@ class GitManagerTest {
     }
 
     @Test
+    fun `commitAll refuses to stage or commit unresolved conflicts`() {
+        val (storeA, gitA) = remoteRepo("a")
+        storeA.writeText("shared.md", "base\n")
+        gitA.commitAll("base")
+        gitA.push("main", null)
+        val (storeB, gitB) = cloneRepo("b")
+
+        storeA.writeText("shared.md", "from a\n")
+        gitA.commitAll("a edits")
+        gitA.push("main", null)
+
+        storeB.writeText("shared.md", "from b\n")
+        gitB.commitAll("b edits")
+        gitB.fetch("main", null)
+        assertEquals(MergeOutcome.CONFLICT, gitB.merge("main"))
+        val conflicted = storeB.readText("shared.md")
+
+        val result = runCatching { gitB.commitAll("sync while conflicted") }
+
+        assertTrue("commitAll must not auto-stage unresolved files", result.isFailure)
+        assertTrue(gitB.status("main").mergeInProgress)
+        assertEquals(listOf("shared.md"), gitB.listConflicts().map { it.path })
+        assertEquals(conflicted, storeB.readText("shared.md"))
+        assertTrue(
+            "merge must not run again while a merge is in progress",
+            runCatching { gitB.merge("main") }.isFailure,
+        )
+    }
+
+    @Test
     fun `keeping theirs resolves with the remote version`() {
         val (storeA, gitA) = remoteRepo("a")
         storeA.writeText("shared.md", "base\n")

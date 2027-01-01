@@ -328,6 +328,19 @@ class GitSyncManager(
         }
         try {
             GitTlsTrust.apply(config.customCertificate)
+            // 合并冲突只能由用户在冲突页显式处理（保留某一方、手动编辑后标记、完成或放弃）。
+            // 如果在冲突未完成时继续走下面的 commitAll → fetch → merge → push，
+            // commitAll 会暂存冲突文件并自动提交，等于静默替用户“解决”了冲突，必须在这里拦截。
+            val existing = git.status(config.branch)
+            if (existing.mergeInProgress || existing.conflictCount > 0) {
+                val summary = if (existing.conflictCount > 0) {
+                    "有 ${existing.conflictCount} 个冲突待解决"
+                } else {
+                    "合并尚未完成，请完成合并或放弃合并"
+                }
+                publish(config, GitSyncPhase.CONFLICT, message = summary)
+                return
+            }
             git.init(config.branch, identityName(config), identityEmail(config))
             git.configureRemote(config.remoteUrl, config.branch)
             git.commitAll(config.commitMessage)

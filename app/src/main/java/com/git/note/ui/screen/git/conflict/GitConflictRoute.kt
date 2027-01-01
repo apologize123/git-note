@@ -44,7 +44,13 @@ fun rememberGitConflictActions(coordinator: GitConflictCoordinator): GitConflict
             onConfirmSide = coordinator::onConfirmSide,
             onDismissSide = coordinator::onDismissSide,
             onOpenInEditor = { path ->
-                navigator.navigateTo(EditorDestination(relativePath = path, startInEdit = true))
+                navigator.navigateTo(
+                    EditorDestination(
+                        relativePath = path,
+                        startInEdit = true,
+                        preserveFileName = true
+                    )
+                )
             },
             onMarkResolved = coordinator::onMarkResolved,
             onCompleteMerge = coordinator::onCompleteMerge,

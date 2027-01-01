@@ -110,9 +110,10 @@ class EditorViewModel(
                     title = derivedTitle
                 )
             }
-            // 已有笔记打开时，若文件名与内容推导出的标题不一致则同步重命名
+            // 已有笔记打开时，若文件名与内容推导出的标题不一致则同步重命名；
+            // 解决冲突时编辑的是 Git 索引中的原路径文件，绝不能改名
             val state = _stateFlow.value
-            if (fileNameOf(state.relativePath) != derivedTitle) {
+            if (!router.preserveFileName && fileNameOf(state.relativePath) != derivedTitle) {
                 noteRepository.renameNoteByTitle(state.relativePath, derivedTitle)
                     .onSuccess { newPath ->
                         _stateFlow.update { it.copy(relativePath = newPath, title = derivedTitle) }
@@ -260,9 +261,13 @@ class EditorViewModel(
             noteRepository.saveNote(snapshot.relativePath, content)
                 .onFailure { failure = it }
                 .onSuccess {
-                    noteRepository.renameNoteByTitle(snapshot.relativePath, desiredTitle)
-                        .onSuccess { path -> newPath = path }
-                        .onFailure { failure = it }
+                    if (router.preserveFileName) {
+                        newPath = snapshot.relativePath
+                    } else {
+                        noteRepository.renameNoteByTitle(snapshot.relativePath, desiredTitle)
+                            .onSuccess { path -> newPath = path }
+                            .onFailure { failure = it }
+                    }
                 }
         }
 

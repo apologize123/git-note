@@ -27,6 +27,7 @@ object NoteTitle {
     private val UNORDERED_LIST_PREFIX_REGEX = Regex("^[-*+]\\s+")
     private val TASK_LIST_PREFIX_REGEX = Regex("^- \\[[ xX]\\]\\s+")
     private val BLOCKQUOTE_PREFIX_REGEX = Regex("^>+\\s*")
+    private val CONFLICT_MARKER_REGEX = Regex("^(<{7}|={7}|>{7}|\\|{7})(\\s.*)?$")
 
     /** 根据 Markdown 内容得到合法、不过长的笔记标题。 */
     fun fromMarkdown(content: String): String {
@@ -35,7 +36,8 @@ object NoteTitle {
     }
 
     private fun extractTitleSource(content: String): String? {
-        val lines = content.lines()
+        // Git 冲突标记不是正文，尤其 `<<<<<<< HEAD` 不能被当成标题来源
+        val lines = content.lines().filterNot { CONFLICT_MARKER_REGEX.matches(it.trim()) }
 
         // 1. 优先第一个一级标题（以单个 # + 空格开头）
         for (line in lines) {

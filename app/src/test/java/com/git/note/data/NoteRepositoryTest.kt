@@ -17,6 +17,46 @@ class NoteRepositoryTest {
     val folder = TemporaryFolder()
 
     @Test
+    fun `renaming by a title that already exists keeps the original file instead of creating a copy`() =
+        runBlocking {
+            val notes = File(folder.root, "dup-notes").apply { mkdirs() }
+            File(notes, "Git Note.md").writeText("# Git Note\noriginal\n")
+            File(notes, "新笔记.md").writeText("# Git Note\nsecond\n")
+            val repository = NoteRepository(notes)
+
+            val path = repository.renameNoteByTitle("新笔记.md", "Git Note").getOrThrow()
+
+            assertEquals("新笔记.md", path)
+            assertEquals(
+                setOf("Git Note.md", "新笔记.md"),
+                notes.listFiles()?.map { it.name }?.toSet(),
+            )
+            assertFalse(File(notes, "Git Note (2).md").exists())
+            assertEquals("# Git Note\noriginal\n", File(notes, "Git Note.md").readText())
+            assertEquals("# Git Note\nsecond\n", File(notes, "新笔记.md").readText())
+            // 内容仍可继续正常保存
+            repository.saveNote(path, "# Git Note\nupdated\n").getOrThrow()
+            assertEquals("# Git Note\nupdated\n", File(notes, "新笔记.md").readText())
+        }
+
+    @Test
+    fun `manual rename still rejects an existing title without creating a copy`() = runBlocking {
+        val notes = File(folder.root, "manual-notes").apply { mkdirs() }
+        File(notes, "已存在.md").writeText("# 已存在\n")
+        File(notes, "待改名.md").writeText("# 待改名\n")
+        val repository = NoteRepository(notes)
+
+        val result = repository.renameNote("待改名.md", "已存在")
+
+        assertTrue(result.isFailure)
+        assertTrue(File(notes, "待改名.md").isFile)
+        assertEquals(
+            setOf("已存在.md", "待改名.md"),
+            notes.listFiles()?.map { it.name }?.toSet(),
+        )
+    }
+
+    @Test
     fun `renaming and saving a note with spaces works from an aliased storage root`() = runBlocking {
         // Android exposes the app data dir through both /data/user/0 and /data/data aliases.
         // Simulate that mismatch: rootDir is a symlink, canonicalFile resolves to the real dir.

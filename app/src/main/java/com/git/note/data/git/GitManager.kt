@@ -216,7 +216,16 @@ class GitManager(
     fun commitAll(message: String): Boolean = api("提交失败") {
         val git = open()
         try {
+            val repo = git.repository
             val status = git.status().call()
+            // 合并冲突/进行中的合并必须由用户在冲突页显式解决并完成合并；
+            // 普通 add + commit 会把带冲突标记的工作区文件直接暂存为已解决，绝不能自动发生。
+            if (status.conflicting.isNotEmpty()) {
+                throw GitException("有 ${status.conflicting.size} 个冲突待解决，无法自动提交")
+            }
+            if (repo.repositoryState == RepositoryState.MERGING) {
+                throw GitException("合并尚未完成，请先解决冲突并完成合并，或放弃合并")
+            }
             if (status.isClean && status.untracked.isEmpty()) return@api false
             git.add().addFilepattern(".").call()
             // Deletions are not picked up by a plain add; update mode stages removed files too.
@@ -298,6 +307,9 @@ class GitManager(
         val git = openOrThrow()
         try {
             val repo = git.repository
+            if (repo.repositoryState == RepositoryState.MERGING) {
+                throw GitException("已有进行中的合并，请先完成合并或放弃合并")
+            }
             val head = repo.resolve(Constants.HEAD) ?: throw GitException("本地还没有提交")
             val remote = repo.resolve(remoteRef(branch)) ?: return@api MergeOutcome.UP_TO_DATE
             if (head == remote) return@api MergeOutcome.UP_TO_DATE
