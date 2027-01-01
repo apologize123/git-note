@@ -9,25 +9,9 @@ class GitSettingsCoordinator(
 ) {
     val screenStateFlow = viewModel.stateFlow
 
-    fun onUrlChange(value: String) = viewModel.updateForm { it.copy(remoteUrl = value) }
-    fun onAuthTypeChange(type: com.git.note.data.git.GitAuthType) =
-        viewModel.updateForm { it.copy(authType = type, secret = "") }
-    fun onUsernameChange(value: String) = viewModel.updateForm { it.copy(username = value) }
-    fun onAuthorNameChange(value: String) = viewModel.updateForm { it.copy(authorName = value) }
-    fun onCommitMessageChange(value: String) = viewModel.updateForm { it.copy(commitMessage = value) }
-    fun onSecretChange(value: String) = viewModel.updateForm { it.copy(secret = value) }
-    fun onBranchSelect(branch: String) =
-        viewModel.updateForm(invalidateTest = false) { it.copy(branch = branch) }
-    fun onAutoSyncChange(enabled: Boolean) =
-        viewModel.updateForm(invalidateTest = false) { it.copy(autoSyncOnSave = enabled) }
-    fun onTestConnection() = viewModel.testConnection()
-    fun onSave() = viewModel.save()
-    fun onEditConfig() = viewModel.editConfig()
-    fun onCancelEdit() = viewModel.cancelEdit()
     fun onSyncNow() = viewModel.syncNow()
     fun onDisconnectRequest() = viewModel.showDialog(GitSettingsDialog.Disconnect)
     fun onDisconnectConfirm() = viewModel.disconnect()
-    fun onBranchSwitchConfirm() = viewModel.confirmBranchSwitch()
     fun onAdoptRemoteRequest() = viewModel.showDialog(GitSettingsDialog.AdoptRemote)
     fun onAdoptRemoteConfirm() = viewModel.adoptRemote()
     fun onAdoptLocalRequest() = viewModel.showDialog(GitSettingsDialog.AdoptLocal)

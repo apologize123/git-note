@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Save
@@ -125,40 +126,12 @@ fun SettingsScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
         ) {
             SettingsSection(title = "同步") {
-                SettingsEntryCard(
-                    icon = Icons.Default.Sync,
-                    title = "Git 同步",
-                    onClick = actions.onOpenGitSettings,
-                    badge = {
-                        val badge = gitBadgeInfo(state.gitStatus)
-                        SettingsStatusBadge(
-                            text = badge.text,
-                            tone = badge.tone,
-                            loading = badge.loading
-                        )
-                    }
-                ) {
-                    val sync = state.gitStatus
-                    if (!sync.configured) {
-                        SummaryText(text = "连接远程仓库并同步笔记")
-                    } else {
-                        val auth = when (sync.authType) {
-                            GitAuthType.BASIC -> if (sync.username.isBlank()) "账号密码" else "账号 ${sync.username}"
-                            GitAuthType.TOKEN -> "访问令牌"
-                        }
-                        SummaryText(text = "${sync.branch} · $auth")
-                        if (sync.phase == GitSyncPhase.ERROR && !sync.error.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = sync.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+                RemoteRepositoryCard(
+                    sync = state.gitStatus,
+                    onOpenGitSettings = actions.onOpenGitSettings,
+                    onEditGitConfig = actions.onEditGitConfig,
+                    onDisconnectGit = actions.onDisconnectGit
+                )
             }
 
             SettingsSection(title = "编辑") {
@@ -284,8 +257,131 @@ fun SettingsScreen(
     }
 }
 
-private fun formatAutoSaveDelay(delayMs: Long): String {
-    val seconds = delayMs / 1000
+@Composable
+private fun RemoteRepositoryCard(
+    sync: GitSyncStatus,
+    onOpenGitSettings: () -> Unit,
+    onEditGitConfig: () -> Unit,
+    onDisconnectGit: () -> Unit
+) {
+    val badge = gitBadgeInfo(sync)
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = if (sync.configured) onOpenGitSettings else onEditGitConfig)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "远程仓库",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (!sync.configured) {
+                            "未连接远程仓库"
+                        } else {
+                            val auth = when (sync.authType) {
+                                GitAuthType.BASIC -> if (sync.username.isBlank()) "账号密码" else "账号 ${sync.username}"
+                                GitAuthType.TOKEN -> "访问令牌"
+                            }
+                            "${sync.branch} · $auth"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                SettingsStatusBadge(
+                    text = badge.text,
+                    tone = badge.tone,
+                    loading = badge.loading
+                )
+            }
+
+            if (!sync.configured) {
+                Text(
+                    text = "连接远程 Git 仓库后可同步、备份笔记并处理冲突。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onEditGitConfig,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("连接 Git 仓库")
+                }
+            } else {
+                Text(
+                    text = sync.remoteUrl,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (sync.phase == GitSyncPhase.ERROR && !sync.error.isNullOrBlank()) {
+                    Text(
+                        text = sync.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onEditGitConfig,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("编辑")
+                    }
+                    TextButton(
+                        onClick = onDisconnectGit,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "断开 Git",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatAutoSaveDelay(delayMs: Long): String {    val seconds = delayMs / 1000
     val millis = delayMs % 1000
     return if (millis == 0L) "${seconds} 秒" else "$seconds.${millis / 100} 秒"
 }

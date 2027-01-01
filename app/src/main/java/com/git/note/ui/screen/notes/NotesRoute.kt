@@ -66,7 +66,7 @@ fun rememberNotesActions(coordinator: NotesCoordinator): NotesActions {
             onOpenSearch = { navigator.navigateTo(SearchDestination) },
             onSyncClick = coordinator::onSyncClick,
             onSyncNavHandled = coordinator::onSyncNavHandled,
-            onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination) },
+            onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination()) },
             onOpenGitConflict = { navigator.navigateTo(GitConflictDestination) },
             onSelectFolder = coordinator::onSelectFolder,
             onAddNote = coordinator::onAddNote,

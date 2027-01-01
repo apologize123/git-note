@@ -48,6 +48,8 @@ data class GitSyncStatus(
     /** 默认 commit 信息（可在连接时修改） */
     val commitMessage: String = DEFAULT_COMMIT_MESSAGE,
     val hasSecret: Boolean = false,
+    /** 是否配置了 HTTPS 自签证书 */
+    val hasCustomCertificate: Boolean = false,
     val autoSyncOnSave: Boolean = true,
     val phase: GitSyncPhase = GitSyncPhase.NOT_CONFIGURED,
     val ahead: Int = 0,
@@ -74,6 +76,8 @@ data class GitConfig(
     val authorName: String = "",
     /** 默认 commit 信息（可在连接时修改） */
     val commitMessage: String = DEFAULT_COMMIT_MESSAGE,
+    /** HTTPS 自签证书（PEM 文本，可选） */
+    val customCertificate: String = "",
     val autoSyncOnSave: Boolean = true,
 ) {
     /**

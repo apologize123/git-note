@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
+import com.git.note.ui.screen.git.config.GitConfigDestination
 import com.git.note.ui.screen.git.conflict.GitConflictDestination
 import org.koin.compose.koinInject
 
@@ -23,22 +24,10 @@ fun rememberGitSettingsActions(coordinator: GitSettingsCoordinator): GitSettings
     return remember(coordinator, navigator) {
         GitSettingsActions(
             onBack = { navigator.navigateBack() },
-            onUrlChange = coordinator::onUrlChange,
-            onAuthTypeChange = coordinator::onAuthTypeChange,
-            onUsernameChange = coordinator::onUsernameChange,
-            onAuthorNameChange = coordinator::onAuthorNameChange,
-            onCommitMessageChange = coordinator::onCommitMessageChange,
-            onSecretChange = coordinator::onSecretChange,
-            onBranchSelect = coordinator::onBranchSelect,
-            onAutoSyncChange = coordinator::onAutoSyncChange,
-            onTestConnection = coordinator::onTestConnection,
-            onSave = coordinator::onSave,
-            onEditConfig = coordinator::onEditConfig,
-            onCancelEdit = coordinator::onCancelEdit,
+            onEditConfig = { navigator.navigateTo(GitConfigDestination) },
             onSyncNow = coordinator::onSyncNow,
             onDisconnectRequest = coordinator::onDisconnectRequest,
             onDisconnectConfirm = coordinator::onDisconnectConfirm,
-            onBranchSwitchConfirm = coordinator::onBranchSwitchConfirm,
             onOpenConflicts = { navigator.navigateTo(GitConflictDestination) },
             onAdoptRemoteRequest = coordinator::onAdoptRemoteRequest,
             onAdoptRemoteConfirm = coordinator::onAdoptRemoteConfirm,

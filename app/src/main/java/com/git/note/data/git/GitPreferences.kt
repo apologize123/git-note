@@ -44,6 +44,7 @@ class GitPreferences(context: Context) {
         commitMessage: String,
         secret: String?,
         autoSyncOnSave: Boolean,
+        customCertificate: String = "",
     ) {
         val cleanSecret = secret?.trim()?.takeIf { it.isNotBlank() }
         val cleanUser = if (authType == GitAuthType.BASIC) username.trim() else ""
@@ -57,6 +58,7 @@ class GitPreferences(context: Context) {
             putString(KEY_USERNAME, cleanUser)
             putString(KEY_AUTHOR_NAME, cleanAuthor)
             putString(KEY_COMMIT_MESSAGE, cleanCommitMessage)
+            putString(KEY_CUSTOM_CERTIFICATE, customCertificate.trim())
             putBoolean(KEY_AUTO_SYNC, autoSyncOnSave)
             if (encrypted == null) remove(KEY_SECRET_ENCRYPTED) else putString(KEY_SECRET_ENCRYPTED, encrypted)
         }
@@ -71,6 +73,7 @@ class GitPreferences(context: Context) {
             remove(KEY_USERNAME)
             remove(KEY_AUTHOR_NAME)
             remove(KEY_COMMIT_MESSAGE)
+            remove(KEY_CUSTOM_CERTIFICATE)
             remove(KEY_SECRET_ENCRYPTED)
             remove(KEY_AUTO_SYNC)
             remove(KEY_LAST_SYNC_AT)
@@ -119,6 +122,7 @@ class GitPreferences(context: Context) {
             secret = secret?.takeIf { it.isNotBlank() },
             authorName = authorName,
             commitMessage = commitMessage,
+            customCertificate = prefs.getString(KEY_CUSTOM_CERTIFICATE, null).orEmpty(),
             autoSyncOnSave = prefs.getBoolean(KEY_AUTO_SYNC, true),
         )
     }
@@ -131,6 +135,7 @@ class GitPreferences(context: Context) {
         const val KEY_USERNAME = "username"
         const val KEY_AUTHOR_NAME = "author_name"
         const val KEY_COMMIT_MESSAGE = "commit_message"
+        const val KEY_CUSTOM_CERTIFICATE = "custom_certificate"
         const val KEY_SECRET_ENCRYPTED = "secret_encrypted"
         const val KEY_AUTO_SYNC = "auto_sync_on_save"
         const val KEY_LAST_SYNC_AT = "last_sync_at"

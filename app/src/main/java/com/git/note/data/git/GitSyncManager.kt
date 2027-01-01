@@ -86,6 +86,7 @@ class GitSyncManager(
         commitMessage: String,
         secret: String?,
         autoSyncOnSave: Boolean,
+        customCertificate: String = "",
         resetForBranchChange: Boolean = false,
     ): Result<Unit> = runCatching {
         val url = normalizeUrl(remoteUrl)
@@ -94,6 +95,7 @@ class GitSyncManager(
         val cleanUser = if (authType == GitAuthType.BASIC) normalizeUsername(username) else ""
         val cleanAuthor = normalizeAuthorName(authorName)
         val cleanCommitMessage = normalizeCommitMessage(commitMessage)
+        val cleanCertificate = normalizeCertificate(customCertificate)
         // 切换分支时旧的本地分支/历史与新分支不匹配，直接复用会导致
         // "Source ref refs/heads/<branch> doesn't resolve to any object"：
         // 先移除 .git（笔记文件保留），再按新分支重新初始化并同步。
@@ -108,6 +110,7 @@ class GitSyncManager(
         repoLock.mutex.withLock {
             withContext(io) {
                 ensureRecovered()
+                GitTlsTrust.apply(cleanCertificate)
                 if (shouldResetRepo) {
                     git.deinit()
                     // 旧分支的同步时间与“同步完成”消息不再适用于新分支
@@ -121,6 +124,7 @@ class GitSyncManager(
                     secret = effectiveSecret,
                     authorName = cleanAuthor,
                     commitMessage = cleanCommitMessage,
+                    customCertificate = cleanCertificate,
                     autoSyncOnSave = autoSyncOnSave,
                 )
                 credentials.save(
@@ -132,6 +136,7 @@ class GitSyncManager(
                     commitMessage = cleanCommitMessage,
                     secret = effectiveSecret,
                     autoSyncOnSave = autoSyncOnSave,
+                    customCertificate = cleanCertificate,
                 )
                 status.value = status.value.copy(
                     configured = true,
@@ -142,6 +147,7 @@ class GitSyncManager(
                     authorName = cleanAuthor,
                     commitMessage = cleanCommitMessage,
                     hasSecret = !effectiveSecret.isNullOrBlank(),
+                    hasCustomCertificate = cleanCertificate.isNotBlank(),
                     autoSyncOnSave = autoSyncOnSave,
                     phase = GitSyncPhase.SYNCING,
                     error = null,
@@ -168,6 +174,7 @@ class GitSyncManager(
             withContext(io) {
                 git.deinit()
                 credentials.clear()
+                GitTlsTrust.apply("")
                 status.value = GitSyncStatus()
             }
         }
@@ -183,9 +190,11 @@ class GitSyncManager(
         authType: GitAuthType,
         username: String,
         secret: String?,
+        customCertificate: String = "",
     ): Result<List<String>> = runCatching {
         val url = normalizeUrl(remoteUrl)
         val cleanUser = if (authType == GitAuthType.BASIC) normalizeUsername(username) else ""
+        val cleanCertificate = normalizeCertificate(customCertificate)
         val providedSecret = secret?.trim()?.takeIf { it.isNotBlank() }
         val effectiveSecret = providedSecret
             ?: credentials.current()
@@ -203,12 +212,23 @@ class GitSyncManager(
             secret = effectiveSecret,
         ).gitCredential()
         withContext(io) {
-            git.remoteHeads(url, credential)
-                .keys
-                .filter { it.startsWith("refs/heads/") }
-                .map { it.removePrefix("refs/heads/") }
-                .distinct()
-                .sorted()
+            val previousCertificate = credentials.current()?.customCertificate.orEmpty()
+            try {
+                GitTlsTrust.apply(cleanCertificate)
+                git.remoteHeads(url, credential)
+                    .keys
+                    .filter { it.startsWith("refs/heads/") }
+                    .map { it.removePrefix("refs/heads/") }
+                    .distinct()
+                    .sorted()
+            } finally {
+                // 测试未保存时恢复当前已保存配置对应的证书信任状态
+                try {
+                    GitTlsTrust.apply(previousCertificate)
+                } catch (_: Exception) {
+                    // 恢复失败不影响本次测试结果
+                }
+            }
         }
     }
 
@@ -272,6 +292,7 @@ class GitSyncManager(
         val config = requireConfig()
         repoLock.mutex.withLock {
             withContext(io) {
+                GitTlsTrust.apply(config.customCertificate)
                 git.adoptRemote(config.branch, config.gitCredential())
                 credentials.setLastSync(System.currentTimeMillis(), "已采用远端版本")
                 noteChangeNotifier.notifyChanged()
@@ -284,6 +305,7 @@ class GitSyncManager(
         val config = requireConfig()
         repoLock.mutex.withLock {
             withContext(io) {
+                GitTlsTrust.apply(config.customCertificate)
                 git.init(config.branch, identityName(config), identityEmail(config))
                 git.configureRemote(config.remoteUrl, config.branch)
                 git.commitAll(config.commitMessage)
@@ -300,6 +322,7 @@ class GitSyncManager(
             status.value = status.value.copy(phase = GitSyncPhase.SYNCING, error = null)
         }
         try {
+            GitTlsTrust.apply(config.customCertificate)
             git.init(config.branch, identityName(config), identityEmail(config))
             git.configureRemote(config.remoteUrl, config.branch)
             git.commitAll(config.commitMessage)
@@ -400,6 +423,7 @@ class GitSyncManager(
             authorName = config.authorName,
             commitMessage = config.commitMessage,
             hasSecret = !config.secret.isNullOrBlank(),
+            hasCustomCertificate = config.customCertificate.isNotBlank(),
             autoSyncOnSave = config.autoSyncOnSave,
             phase = effectivePhase,
             ahead = snapshot?.ahead ?: 0,
@@ -473,17 +497,14 @@ class GitSyncManager(
         return message
     }
 
+    /** 校验 HTTPS 自签证书（PEM）。留空表示使用系统默认信任列表。 */
+    private fun normalizeCertificate(raw: String): String = GitTlsTrust.normalize(raw)
+
     /**
-     * 提交人身份名称：账号不为空时用账号，为空时回退为用户名（账号密码方式的登录用户名），
-     * 用户名也为空时回退为邮箱。
+     * 提交人身份名称：账号（[GitConfig.authorName]）不为空时使用该账号，
+     * 为空时回退为提交人邮箱。
      */
-    private fun identityName(config: GitConfig): String = config.authorName.ifBlank {
-        if (config.authType == GitAuthType.BASIC && config.username.isNotBlank()) {
-            config.username.trim()
-        } else {
-            identityEmail(config)
-        }
-    }
+    private fun identityName(config: GitConfig): String = config.authorName.ifBlank { identityEmail(config) }
 
     /** 提交人邮箱：账号密码方式下用户名为邮箱时使用该邮箱，否则使用默认邮箱。 */
     private fun identityEmail(config: GitConfig): String =

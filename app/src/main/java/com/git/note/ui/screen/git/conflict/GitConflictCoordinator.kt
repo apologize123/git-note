@@ -9,14 +9,18 @@ class GitConflictCoordinator(
 ) {
     val screenStateFlow = viewModel.stateFlow
 
-    fun onKeepLocal(path: String) = viewModel.resolve(path, keepLocal = true)
-    fun onKeepRemote(path: String) = viewModel.resolve(path, keepLocal = false)
+    fun onKeepLocal(path: String) = viewModel.requestResolve(path, keepLocal = true)
+    fun onKeepRemote(path: String) = viewModel.requestResolve(path, keepLocal = false)
+    fun onConfirmSide() = viewModel.confirmSide()
+    fun onDismissSide() = viewModel.dismissSide()
     fun onMarkResolved(path: String) = viewModel.markResolved(path)
     fun onCompleteMerge() = viewModel.completeMerge()
     fun onAbortRequest() = viewModel.showAbortDialog()
     fun onAbortConfirm() = viewModel.abortMerge()
     fun onAbortDismiss() = viewModel.dismissAbortDialog()
+    fun onExitEventHandled() = viewModel.exitEventHandled()
     fun onMessageShown() = viewModel.messageShown()
+    fun onRefresh() = viewModel.refresh()
 }
 
 @Composable

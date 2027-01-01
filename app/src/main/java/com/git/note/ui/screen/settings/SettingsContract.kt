@@ -80,8 +80,12 @@ data class SettingsActions(
     val onConfirmImageDir: () -> Unit = {},
     /** 打开全文索引配置页 */
     val onOpenIndexSettings: () -> Unit = {},
-    /** 打开 Git 同步配置页 */
+    /** 打开 Git 同步页（查看状态/执行同步） */
     val onOpenGitSettings: () -> Unit = {},
+    /** 打开 Git 配置编辑（从「远程仓库」卡片编辑入口进入） */
+    val onEditGitConfig: () -> Unit = {},
+    /** 请求断开 Git 同步（从「远程仓库」卡片断开入口进入） */
+    val onDisconnectGit: () -> Unit = {},
     /** 打开「关于」弹窗 */
     val onShowAbout: () -> Unit = {},
     /** 关闭「关于」弹窗 */

@@ -58,7 +58,7 @@ fun GitBackgroundSyncDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "同步间隔：${formatIntervalLabel(schedule.intervalMinutes)}",
+                                text = "同步间隔：${formatSyncIntervalLabel(schedule.intervalMinutes)}",
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
@@ -72,7 +72,7 @@ fun GitBackgroundSyncDialog(
                         ) {
                             SyncScheduleSettings.INTERVAL_OPTIONS_MINUTES.forEach { minutes ->
                                 DropdownMenuItem(
-                                    text = { Text(formatIntervalLabel(minutes)) },
+                                    text = { Text(formatSyncIntervalLabel(minutes)) },
                                     onClick = {
                                         actions.onSyncIntervalChange(minutes)
                                         intervalMenuExpanded = false
@@ -96,6 +96,12 @@ fun GitBackgroundSyncDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp)
+                )
+                Text(
+                    text = "修改后立即生效，无需额外保存。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
         },
@@ -139,7 +145,7 @@ private fun SwitchRow(
     }
 }
 
-private fun formatIntervalLabel(minutes: Long): String = when {
+internal fun formatSyncIntervalLabel(minutes: Long): String = when {
     minutes < 60 -> "每 $minutes 分钟"
     minutes % 60 == 0L -> "每 ${minutes / 60} 小时"
     else -> "每 $minutes 分钟"

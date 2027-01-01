@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
 import com.git.note.ui.screen.font.FontSettingsDestination
+import com.git.note.ui.screen.git.config.GitConfigDestination
 import com.git.note.ui.screen.git.settings.GitSettingsDestination
 import com.git.note.ui.screen.index.IndexSettingsDestination
 import com.git.note.ui.screen.toolbar.ToolbarSettingsDestination
@@ -45,7 +46,9 @@ fun rememberSettingsActions(coordinator: SettingsCoordinator): SettingsActions {
             onImageDirInputChange = coordinator::onImageDirInputChange,
             onConfirmImageDir = coordinator::confirmImageDir,
             onOpenIndexSettings = { navigator.navigateTo(IndexSettingsDestination) },
-            onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination) },
+            onOpenGitSettings = { navigator.navigateTo(GitSettingsDestination()) },
+            onEditGitConfig = { navigator.navigateTo(GitConfigDestination) },
+            onDisconnectGit = { navigator.navigateTo(GitSettingsDestination(requestDisconnect = true)) },
             onShowAbout = coordinator::showAbout,
             onDismissAbout = coordinator::dismissAbout
         )
