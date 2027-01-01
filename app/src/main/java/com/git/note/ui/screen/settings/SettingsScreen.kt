@@ -248,11 +248,18 @@ fun SettingsScreen(
                 SettingsEntryCard(
                     icon = Icons.Default.Info,
                     title = "关于",
-                    onClick = actions.onShowAbout
+                    onClick = actions.onShowAbout,
+                    badge = {
+                        state.aboutInfo?.let { info ->
+                            SettingsStatusBadge(
+                                text = "v${info.versionName}",
+                                tone = SettingsBadgeTone.NEUTRAL
+                            )
+                        }
+                    }
                 ) {
                     SummaryText(
-                        text = state.aboutInfo?.let { "版本 ${it.versionText} · 查看应用信息、功能与技术栈" }
-                            ?: "查看应用信息、功能与技术栈"
+                        text = "查看应用信息、功能、技术栈与存储位置"
                     )
                 }
             }
@@ -852,7 +859,7 @@ private fun AboutDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "知道了")
+                Text(text = "关闭")
             }
         }
     )
