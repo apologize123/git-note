@@ -45,6 +45,9 @@ fun rememberGitSettingsActions(coordinator: GitSettingsCoordinator): GitSettings
             onAdoptLocalConfirm = coordinator::onAdoptLocalConfirm,
             onDialogDismiss = coordinator::onDialogDismiss,
             onMessageShown = coordinator::onMessageShown,
+            onBackgroundSyncEnabledChange = coordinator::onBackgroundSyncEnabledChange,
+            onSyncIntervalChange = coordinator::onSyncIntervalChange,
+            onWifiOnlyChange = coordinator::onWifiOnlyChange,
         )
     }
 }

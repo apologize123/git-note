@@ -1,7 +1,6 @@
 package com.git.note.di
 
 import com.git.note.ui.screen.app.AppViewModel
-import com.git.note.ui.screen.behavior.BehaviorSettingsViewModel
 import com.git.note.ui.screen.editor.EditorViewModel
 import com.git.note.ui.screen.font.FontSettingsViewModel
 import com.git.note.ui.screen.git.GitConflictViewModel
@@ -25,7 +24,6 @@ val viewModelModule = module {
     viewModelOf(::EditorViewModel)
     viewModelOf(::ToolbarSettingsViewModel)
     viewModelOf(::FontSettingsViewModel)
-    viewModelOf(::BehaviorSettingsViewModel)
     viewModelOf(::IndexSettingsViewModel)
     viewModelOf(::GitSettingsViewModel)
     viewModelOf(::GitConflictViewModel)

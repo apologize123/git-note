@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import com.git.note.data.git.DEFAULT_COMMIT_MESSAGE
 import com.git.note.data.git.GitAuthType
 import com.git.note.data.git.GitSyncStatus
+import com.git.note.data.sync.SyncScheduleSettings
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -43,6 +44,8 @@ data class GitSettingsState(
     val busy: Boolean = false,
     val dialog: GitSettingsDialog? = null,
     val message: String? = null,
+    /** 后台定时同步规则（通过右上角设置按钮的 Dialog 配置） */
+    val syncSchedule: SyncScheduleSettings = SyncScheduleSettings(),
 ) {
     val canTest: Boolean get() =
         form.remoteUrl.isNotBlank() && credentialsReady && !testing && !busy && !testSuccess
@@ -83,5 +86,8 @@ data class GitSettingsActions(
     val onAdoptLocalRequest: () -> Unit = {},
     val onAdoptLocalConfirm: () -> Unit = {},
     val onDialogDismiss: () -> Unit = {},
-    val onMessageShown: () -> Unit = {}
+    val onMessageShown: () -> Unit = {},
+    val onBackgroundSyncEnabledChange: (Boolean) -> Unit = {},
+    val onSyncIntervalChange: (Long) -> Unit = {},
+    val onWifiOnlyChange: (Boolean) -> Unit = {}
 )

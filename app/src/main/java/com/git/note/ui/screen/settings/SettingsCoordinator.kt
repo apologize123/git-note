@@ -16,6 +16,14 @@ class SettingsCoordinator(
     fun showAbout() = viewModel.showAbout()
 
     fun dismissAbout() = viewModel.dismissAbout()
+
+    fun showAutoSaveDialog() = viewModel.showAutoSaveDialog()
+
+    fun dismissAutoSaveDialog() = viewModel.dismissAutoSaveDialog()
+
+    fun onAutoSaveEnabledChange(enabled: Boolean) = viewModel.setAutoSaveEnabled(enabled)
+
+    fun onAutoSaveDelayChange(delayMs: Long) = viewModel.setAutoSaveDelayMs(delayMs)
 }
 
 @Composable

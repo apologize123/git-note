@@ -7,6 +7,8 @@ import com.git.note.data.git.GitAuthType
 import com.git.note.data.git.GitPreferences
 import com.git.note.data.git.GitSyncManager
 import com.git.note.data.git.GitSyncPhase
+import com.git.note.data.sync.SyncSchedulePreferences
+import com.git.note.data.sync.SyncScheduler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,9 @@ class GitSettingsViewModel(
     savedStateHandle: SavedStateHandle,
     val router: GitSettingsDestination,
     private val syncManager: GitSyncManager,
-    private val gitPreferences: GitPreferences
+    private val gitPreferences: GitPreferences,
+    private val syncSchedulePreferences: SyncSchedulePreferences,
+    private val syncScheduler: SyncScheduler
 ) : ViewModel() {
 
     private val saved = gitPreferences.current()
@@ -46,6 +50,26 @@ class GitSettingsViewModel(
             }
             .launchIn(viewModelScope)
         viewModelScope.launch { syncManager.refreshStatus() }
+        viewModelScope.launch {
+            syncSchedulePreferences.settings.collect { schedule ->
+                _stateFlow.update { it.copy(syncSchedule = schedule) }
+            }
+        }
+    }
+
+    fun setBackgroundSyncEnabled(enabled: Boolean) {
+        syncSchedulePreferences.setEnabled(enabled)
+        syncScheduler.apply()
+    }
+
+    fun setSyncIntervalMinutes(minutes: Long) {
+        syncSchedulePreferences.setIntervalMinutes(minutes)
+        syncScheduler.apply()
+    }
+
+    fun setWifiOnly(wifiOnly: Boolean) {
+        syncSchedulePreferences.setWifiOnly(wifiOnly)
+        syncScheduler.apply()
     }
 
     private fun com.git.note.data.git.GitConfig.toForm() = GitConfigForm(

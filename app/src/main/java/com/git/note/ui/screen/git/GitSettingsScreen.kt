@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,6 +65,7 @@ fun GitSettingsScreen(
     actions: GitSettingsActions
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    var showBackgroundSyncDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -103,6 +105,14 @@ fun GitSettingsScreen(
         null -> Unit
     }
 
+    if (showBackgroundSyncDialog) {
+        GitBackgroundSyncDialog(
+            state = state,
+            actions = actions,
+            onDismiss = { showBackgroundSyncDialog = false }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -112,6 +122,14 @@ fun GitSettingsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回"
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showBackgroundSyncDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "后台同步规则设置"
                         )
                     }
                 }

@@ -8,7 +8,6 @@ import com.git.note.data.EditorPreferences
 import com.git.note.data.NoteIndexRepository
 import com.git.note.data.SearchIndexPreferences
 import com.git.note.data.git.GitSyncManager
-import com.git.note.data.sync.SyncSchedulePreferences
 import com.git.note.ui.screen.editor.components.MarkdownAction
 import com.git.note.ui.screen.editor.components.resolveToolbarOrder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +22,6 @@ class SettingsViewModel(
     savedStateHandle: SavedStateHandle,
     val router: SettingsDestination,
     private val editorPreferences: EditorPreferences,
-    private val syncSchedulePreferences: SyncSchedulePreferences,
     private val searchIndexPreferences: SearchIndexPreferences,
     private val noteIndexRepository: NoteIndexRepository,
     private val appAboutProvider: AppAboutProvider,
@@ -53,11 +51,6 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            syncSchedulePreferences.settings.collect { schedule ->
-                _stateFlow.update { it.copy(syncSchedule = schedule) }
-            }
-        }
-        viewModelScope.launch {
             searchIndexPreferences.settings.collect { settings ->
                 _stateFlow.update { it.copy(indexSettings = settings) }
             }
@@ -81,4 +74,16 @@ class SettingsViewModel(
     fun dismissAbout() {
         _stateFlow.update { it.copy(isAboutDialogVisible = false) }
     }
+
+    fun showAutoSaveDialog() {
+        _stateFlow.update { it.copy(isAutoSaveDialogVisible = true) }
+    }
+
+    fun dismissAutoSaveDialog() {
+        _stateFlow.update { it.copy(isAutoSaveDialogVisible = false) }
+    }
+
+    fun setAutoSaveEnabled(enabled: Boolean) = editorPreferences.setAutoSaveEnabled(enabled)
+
+    fun setAutoSaveDelayMs(delayMs: Long) = editorPreferences.setAutoSaveDelayMs(delayMs)
 }

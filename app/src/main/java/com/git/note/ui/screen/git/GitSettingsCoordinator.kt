@@ -34,6 +34,9 @@ class GitSettingsCoordinator(
     fun onAdoptLocalConfirm() = viewModel.adoptLocal()
     fun onDialogDismiss() = viewModel.dismissDialog()
     fun onMessageShown() = viewModel.messageShown()
+    fun onBackgroundSyncEnabledChange(enabled: Boolean) = viewModel.setBackgroundSyncEnabled(enabled)
+    fun onSyncIntervalChange(minutes: Long) = viewModel.setSyncIntervalMinutes(minutes)
+    fun onWifiOnlyChange(wifiOnly: Boolean) = viewModel.setWifiOnly(wifiOnly)
 }
 
 @Composable

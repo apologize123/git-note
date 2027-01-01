@@ -2,36 +2,65 @@ package com.git.note.ui.screen.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.git.note.data.AppAboutInfo
+import com.git.note.data.EditorSettings
+import com.git.note.data.IndexStatus
 import com.git.note.data.git.GitAuthType
 import com.git.note.data.git.GitSyncPhase
 import com.git.note.data.git.GitSyncStatus
@@ -47,6 +76,15 @@ fun SettingsScreen(
         state.aboutInfo?.let { aboutInfo ->
             AboutDialog(info = aboutInfo, onDismiss = actions.onDismissAbout)
         }
+    }
+    if (state.isAutoSaveDialogVisible) {
+        AutoSaveDialog(
+            enabled = state.autoSaveEnabled,
+            delayMs = state.autoSaveDelayMs,
+            onEnabledChange = actions.onAutoSaveEnabledChange,
+            onDelayChange = actions.onAutoSaveDelayChange,
+            onDismiss = actions.onDismissAutoSaveDialog
+        )
     }
 
     Scaffold(
@@ -67,144 +105,483 @@ fun SettingsScreen(
         }
     ) { innerPadding ->
         Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
         ) {
-            SettingsEntryCard(
-                title = "工具栏",
-                subtitle = "已显示 ${state.visibleToolbarCount} / ${state.totalToolbarCount} 项，点击进入可拖动排序、开关按钮",
-                onClick = actions.onOpenToolbarSettings
-            )
-            SettingsEntryCard(
-                title = "字体大小",
-                subtitle = "编辑区 ${state.fontSizes.editorSp.roundToInt()} sp · 预览正文 ${state.fontSizes.previewBodySp.roundToInt()} sp · 标题 H1 ${state.fontSizes.previewH1Sp.roundToInt()} sp，点击进入调整",
-                onClick = actions.onOpenFontSettings
-            )
-            SettingsEntryCard(
-                title = "保存与同步",
-                subtitle = behaviorSummary(state),
-                onClick = actions.onOpenBehaviorSettings
-            )
-            SettingsEntryCard(
-                title = "全文索引",
-                subtitle = indexSummary(state),
-                onClick = actions.onOpenIndexSettings
-            )
-            SettingsEntryCard(
-                title = "Git 同步",
-                subtitle = gitSummary(state.gitStatus),
-                onClick = actions.onOpenGitSettings
-            )
-            SettingsEntryCard(
-                title = "关于",
-                subtitle = state.aboutInfo?.let { "版本 ${it.versionText} · 查看应用信息、功能与技术栈" }
-                    ?: "查看应用信息、功能与技术栈",
-                onClick = actions.onShowAbout
-            )
+            SettingsSection(title = "同步") {
+                SettingsEntryCard(
+                    icon = Icons.Default.Sync,
+                    title = "Git 同步",
+                    onClick = actions.onOpenGitSettings,
+                    badge = {
+                        val badge = gitBadgeInfo(state.gitStatus)
+                        SettingsStatusBadge(
+                            text = badge.text,
+                            tone = badge.tone,
+                            loading = badge.loading
+                        )
+                    }
+                ) {
+                    val sync = state.gitStatus
+                    if (!sync.configured) {
+                        SummaryText(text = "连接远程仓库并同步笔记")
+                    } else {
+                        val auth = when (sync.authType) {
+                            GitAuthType.BASIC -> if (sync.username.isBlank()) "账号密码" else "账号 ${sync.username}"
+                            GitAuthType.TOKEN -> "访问令牌"
+                        }
+                        SummaryText(text = "${sync.branch} · $auth")
+                        if (sync.phase == GitSyncPhase.ERROR && !sync.error.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = sync.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            SettingsSection(title = "编辑") {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        SettingsListItem(
+                            icon = Icons.Default.Tune,
+                            title = "工具栏",
+                            summary = "已显示 ${state.visibleToolbarCount} / ${state.totalToolbarCount} 项，可拖动排序、开关按钮",
+                            onClick = actions.onOpenToolbarSettings,
+                            badge = {
+                                SettingsStatusBadge(
+                                    text = "${state.visibleToolbarCount}/${state.totalToolbarCount}",
+                                    tone = SettingsBadgeTone.NEUTRAL
+                                )
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        SettingsListItem(
+                            icon = Icons.Default.TextFields,
+                            title = "字体大小",
+                            summary = "编辑 ${state.fontSizes.editorSp.roundToInt()} sp" +
+                                " · 正文 ${state.fontSizes.previewBodySp.roundToInt()} sp" +
+                                " · H1 ${state.fontSizes.previewH1Sp.roundToInt()} sp",
+                            onClick = actions.onOpenFontSettings
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        SettingsListItem(
+                            icon = Icons.Default.Save,
+                            title = "自动保存",
+                            summary = if (state.autoSaveEnabled) {
+                                "输入停顿 ${formatAutoSaveDelay(state.autoSaveDelayMs)} 后自动保存当前笔记"
+                            } else {
+                                "已关闭 · 返回、切到后台或手动保存时仍会保存"
+                            },
+                            onClick = actions.onShowAutoSaveDialog,
+                            badge = {
+                                SettingsStatusBadge(
+                                    text = if (state.autoSaveEnabled) "已开启" else "已关闭",
+                                    tone = if (state.autoSaveEnabled) {
+                                        SettingsBadgeTone.POSITIVE
+                                    } else {
+                                        SettingsBadgeTone.NEUTRAL
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            SettingsSection(title = "索引") {
+                SettingsEntryCard(
+                    icon = Icons.Default.Search,
+                    title = "全文索引",
+                    onClick = actions.onOpenIndexSettings,
+                    badge = {
+                        val badge = indexBadgeInfo(state.indexStatus)
+                        SettingsStatusBadge(
+                            text = badge.text,
+                            tone = badge.tone,
+                            loading = badge.loading
+                        )
+                    }
+                ) {
+                    val rebuild = if (state.indexSettings.autoRebuildEnabled) {
+                        "自动重建：${state.indexSettings.autoRebuildTiming.label}"
+                    } else {
+                        "自动重建已关闭"
+                    }
+                    SummaryText(text = "已索引 ${state.indexStatus.indexedCount} 篇 · $rebuild")
+                    state.indexStatus.lastError?.let { error ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "最近错误：$error",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            SettingsSection(title = "应用") {
+                SettingsEntryCard(
+                    icon = Icons.Default.Info,
+                    title = "关于",
+                    onClick = actions.onShowAbout
+                ) {
+                    SummaryText(
+                        text = state.aboutInfo?.let { "版本 ${it.versionText} · 查看应用信息、功能与技术栈" }
+                            ?: "查看应用信息、功能与技术栈"
+                    )
+                }
+            }
         }
     }
 }
 
-private fun behaviorSummary(state: SettingsState): String {
-    val autoSave = if (state.autoSaveEnabled) {
-        "自动保存 ${formatDelay(state.autoSaveDelayMs)}"
-    } else {
-        "自动保存已关闭"
-    }
-    val sync = if (state.syncSchedule.enabled) {
-        val wifi = if (state.syncSchedule.wifiOnly) "（仅 Wi-Fi）" else ""
-        "后台同步 ${formatInterval(state.syncSchedule.intervalMinutes)}$wifi"
-    } else {
-        "后台同步已关闭"
-    }
-    return "$autoSave · $sync"
-}
-
-private fun formatDelay(delayMs: Long): String {
+private fun formatAutoSaveDelay(delayMs: Long): String {
     val seconds = delayMs / 1000
     val millis = delayMs % 1000
     return if (millis == 0L) "${seconds} 秒" else "$seconds.${millis / 100} 秒"
 }
 
-private fun formatInterval(minutes: Long): String =
-    if (minutes >= 60 && minutes % 60 == 0L) "${minutes / 60} 小时" else "$minutes 分钟"
-
-private fun indexSummary(state: SettingsState): String {
-    val status = state.indexStatus
-    val stateText = when {
-        status.isRebuilding -> "正在重建索引…"
-        status.lastError != null -> "上次重建失败"
-        status.isStale -> "索引与磁盘不一致"
-        else -> "已索引 ${status.indexedCount} 篇"
-    }
-    val rebuild = if (state.indexSettings.autoRebuildEnabled) {
-        "自动重建：${state.indexSettings.autoRebuildTiming.label}"
-    } else {
-        "自动重建已关闭"
-    }
-    return "$stateText · $rebuild"
+private enum class SettingsBadgeTone {
+    NEUTRAL,
+    POSITIVE,
+    WARNING,
+    ERROR
 }
 
-private fun gitSummary(sync: GitSyncStatus): String {
-    if (!sync.configured) return "未配置 · 连接远程仓库并同步笔记"
-    val auth = when (sync.authType) {
-        GitAuthType.BASIC -> if (sync.username.isBlank()) "账号密码" else "账号 ${sync.username}"
-        GitAuthType.TOKEN -> "访问令牌"
-    }
-    val state = when (sync.phase) {
-        GitSyncPhase.CONFLICT -> "有 ${sync.conflictCount} 个冲突待解决"
-        GitSyncPhase.UNRELATED_HISTORIES -> "历史无关，等待选择保留哪一方"
-        GitSyncPhase.ERROR -> sync.error ?: "同步失败"
-        GitSyncPhase.SYNCING -> "正在同步…"
+private data class SettingsBadgeInfo(
+    val text: String,
+    val tone: SettingsBadgeTone,
+    val loading: Boolean = false
+)
+
+private fun gitBadgeInfo(sync: GitSyncStatus): SettingsBadgeInfo {
+    if (!sync.configured) return SettingsBadgeInfo("未配置", SettingsBadgeTone.NEUTRAL)
+    return when (sync.phase) {
+        GitSyncPhase.SYNCING -> SettingsBadgeInfo("同步中", SettingsBadgeTone.NEUTRAL, loading = true)
+        GitSyncPhase.CONFLICT -> SettingsBadgeInfo("冲突 ${sync.conflictCount}", SettingsBadgeTone.ERROR)
+        GitSyncPhase.UNRELATED_HISTORIES -> SettingsBadgeInfo("待选择", SettingsBadgeTone.WARNING)
+        GitSyncPhase.ERROR -> SettingsBadgeInfo("同步失败", SettingsBadgeTone.ERROR)
+        GitSyncPhase.NOT_CONFIGURED -> SettingsBadgeInfo("未配置", SettingsBadgeTone.NEUTRAL)
         GitSyncPhase.IDLE -> when {
-            sync.dirty -> "有未同步的修改"
-            sync.ahead > 0 -> "有 ${sync.ahead} 个本地提交待推送"
-            else -> sync.lastMessage ?: if (sync.lastSyncAt == null) "尚未同步" else "空闲"
+            sync.dirty -> SettingsBadgeInfo("未同步", SettingsBadgeTone.WARNING)
+            sync.ahead > 0 -> SettingsBadgeInfo("待推送", SettingsBadgeTone.WARNING)
+            sync.lastSyncAt == null -> SettingsBadgeInfo("未同步", SettingsBadgeTone.NEUTRAL)
+            else -> SettingsBadgeInfo("已同步", SettingsBadgeTone.POSITIVE)
         }
-        GitSyncPhase.NOT_CONFIGURED -> ""
     }
-    return "${sync.branch} · $auth · $state"
+}
+
+private fun indexBadgeInfo(status: IndexStatus): SettingsBadgeInfo = when {
+    status.isRebuilding -> SettingsBadgeInfo("重建中", SettingsBadgeTone.NEUTRAL, loading = true)
+    status.lastError != null -> SettingsBadgeInfo("重建失败", SettingsBadgeTone.ERROR)
+    status.isStale -> SettingsBadgeInfo("需重建", SettingsBadgeTone.WARNING)
+    else -> SettingsBadgeInfo("正常", SettingsBadgeTone.POSITIVE)
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+        )
+        content()
+    }
 }
 
 @Composable
 private fun SettingsEntryCard(
+    icon: ImageVector,
     title: String,
-    subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    badge: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (badge != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        badge()
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                content()
+            }
+            Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "进入$title"
+                contentDescription = "进入$title",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
+}
+
+@Composable
+private fun SettingsStatusBadge(
+    text: String,
+    tone: SettingsBadgeTone,
+    loading: Boolean = false
+) {
+    val containerColor = when (tone) {
+        SettingsBadgeTone.NEUTRAL -> MaterialTheme.colorScheme.surfaceVariant
+        SettingsBadgeTone.POSITIVE -> MaterialTheme.colorScheme.primaryContainer
+        SettingsBadgeTone.WARNING -> MaterialTheme.colorScheme.tertiaryContainer
+        SettingsBadgeTone.ERROR -> MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = when (tone) {
+        SettingsBadgeTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+        SettingsBadgeTone.POSITIVE -> MaterialTheme.colorScheme.onPrimaryContainer
+        SettingsBadgeTone.WARNING -> MaterialTheme.colorScheme.onTertiaryContainer
+        SettingsBadgeTone.ERROR -> MaterialTheme.colorScheme.onErrorContainer
+    }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+        contentColor = contentColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(10.dp),
+                    strokeWidth = 1.5.dp,
+                    color = contentColor
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun SettingsListItem(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+    badge: (@Composable () -> Unit)? = null
+) {
+    ListItem(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        },
+        headlineContent = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        supportingContent = {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (badge != null) {
+                    badge()
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "进入$title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    )
+}
+
+/** 自动保存设置弹窗：开关 + 输入停顿延迟（修改即时持久化）。 */
+@Composable
+private fun AutoSaveDialog(
+    enabled: Boolean,
+    delayMs: Long,
+    onEnabledChange: (Boolean) -> Unit,
+    onDelayChange: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var delayMenuExpanded by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "自动保存") },
+        text = {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "输入停顿后自动保存",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = "关闭后返回、切到后台或手动保存时仍会保存",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onEnabledChange
+                    )
+                }
+                if (enabled) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "保存延迟",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { delayMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = formatAutoSaveDelay(delayMs),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "选择保存延迟"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = delayMenuExpanded,
+                            onDismissRequest = { delayMenuExpanded = false }
+                        ) {
+                            EditorSettings.AUTO_SAVE_DELAY_OPTIONS_MS.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(text = formatAutoSaveDelay(option)) },
+                                    onClick = {
+                                        onDelayChange(option)
+                                        delayMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "完成")
+            }
+        }
+    )
 }
 
 /** 「关于」弹窗：内容由 [AppAboutInfo] 根据当前项目与安装包信息生成。 */

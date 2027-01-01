@@ -7,7 +7,6 @@ import com.git.note.data.EditorSettings
 import com.git.note.data.IndexStatus
 import com.git.note.data.SearchIndexSettings
 import com.git.note.data.git.GitSyncStatus
-import com.git.note.data.sync.SyncScheduleSettings
 import com.git.note.ui.screen.editor.components.MarkdownAction
 import kotlinx.serialization.Serializable
 
@@ -29,11 +28,11 @@ data class SettingsState(
     val totalToolbarCount: Int = MarkdownAction.entries.size,
     /** 字体大小（用于展示摘要） */
     val fontSizes: EditorFontSizes = EditorFontSizes(),
-    /** 自动保存配置（用于展示摘要） */
+    /** 编辑器自动保存配置（输入停顿后保存当前笔记） */
     val autoSaveEnabled: Boolean = true,
     val autoSaveDelayMs: Long = EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS,
-    /** 后台定时同步配置（用于展示摘要） */
-    val syncSchedule: SyncScheduleSettings = SyncScheduleSettings(),
+    /** 是否显示「自动保存」设置弹窗 */
+    val isAutoSaveDialogVisible: Boolean = false,
     /** 全文索引状态与配置（用于展示摘要） */
     val indexStatus: IndexStatus = IndexStatus(),
     val indexSettings: SearchIndexSettings = SearchIndexSettings(),
@@ -55,8 +54,14 @@ data class SettingsActions(
     val onOpenToolbarSettings: () -> Unit = {},
     /** 打开字体大小配置页 */
     val onOpenFontSettings: () -> Unit = {},
-    /** 打开自动保存与后台同步配置页 */
-    val onOpenBehaviorSettings: () -> Unit = {},
+    /** 打开自动保存设置弹窗 */
+    val onShowAutoSaveDialog: () -> Unit = {},
+    /** 关闭自动保存设置弹窗 */
+    val onDismissAutoSaveDialog: () -> Unit = {},
+    /** 切换自动保存开关 */
+    val onAutoSaveEnabledChange: (Boolean) -> Unit = {},
+    /** 修改自动保存延迟 */
+    val onAutoSaveDelayChange: (Long) -> Unit = {},
     /** 打开全文索引配置页 */
     val onOpenIndexSettings: () -> Unit = {},
     /** 打开 Git 同步配置页 */
