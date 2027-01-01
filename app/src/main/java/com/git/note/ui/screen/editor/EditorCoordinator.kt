@@ -26,8 +26,20 @@ class EditorCoordinator(
 
     fun onInsertImageLink(url: String, description: String) = viewModel.insertImageLink(url, description)
 
-    /** 返回：先保存，保存完成后再执行 [onDone] 跳转 */
-    fun onBack(onDone: () -> Unit) = viewModel.saveNow(onDone)
+    private var exitPending = false
+
+    /** 返回：保存成功后才执行 [onDone] 跳转；失败时留在编辑器并展示错误；重复触发只保存/跳转一次 */
+    fun onBack(onDone: () -> Unit) {
+        if (exitPending) return
+        exitPending = true
+        viewModel.saveNow { result ->
+            if (result.isSuccess) {
+                onDone()
+            } else {
+                exitPending = false
+            }
+        }
+    }
 
     fun onSaveNow() = viewModel.saveNow()
 

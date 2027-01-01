@@ -5,6 +5,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** 原子保存笔记后的结果：最终路径、是否发生自动改名，以及改名相关的非致命提示。 */
+data class SavedNote(
+    val relativePath: String,
+    val renamed: Boolean = false,
+    val warning: String? = null,
+)
 
 /**
  * 笔记仓库：以 Markdown 文件保存笔记，全部存放在 app 私有目录（filesDir/notes）下。
@@ -193,25 +204,77 @@ class NoteRepository(
     /**
      * 保存单篇笔记内容（覆盖写入 UTF-8）。
      * 与 Git 同步共享 [RepoLock]，并采用「同目录临时文件 + 原子 rename」避免写到一半被同步读取。
+     * 原文件不存在时失败，不会重建已被移动或删除的旧路径。
      */
     suspend fun saveNote(relativePath: String, content: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             repoLock.mutex.withLock {
                 runCatching {
                     val file = resolveNoteFile(relativePath)
+                    check(file.isFile) { "笔记不存在或已被移动" }
                     check(file.parentFile?.isDirectory == true) { "笔记所在文件夹不存在" }
-                    val temp = File(file.parentFile, ".${file.name}.tmp")
-                    temp.writeText(content)
-                    if (!temp.renameTo(file)) {
-                        file.writeText(content)
-                        temp.delete()
-                    }
+                    writeTextAtomically(file, content)
                     try {
                         noteIndexRepository?.upsertContent(relativePath, content, file.lastModified())
                     } catch (_: Exception) {
                         // 索引可重建，失败不影响文件保存
                     }
                     Unit
+                }
+            }
+        }
+
+    /**
+     * 原子保存笔记：写入内容，并在 [autoRename] 为 true 时按 [title] 同步改名。
+     *
+     * 写入、按标题改名、置顶路径迁移与索引更新都在同一次 [RepoLock] 临界区内完成，
+     * 避免保存与改名分两次加锁时被 Git 同步插入，或并发保存把旧路径重新创建出来。
+     * 原文件不存在时直接失败，绝不重建旧路径。
+     *
+     * @return 最终路径与改名结果；内容已保存成功但自动改名失败时，[SavedNote.warning] 携带提示。
+     */
+    suspend fun saveNoteWithTitle(
+        relativePath: String,
+        content: String,
+        title: String,
+        autoRename: Boolean = true,
+    ): Result<SavedNote> =
+        withContext(Dispatchers.IO) {
+            repoLock.mutex.withLock {
+                runCatching {
+                    val source = resolveNoteFile(relativePath)
+                    check(source.isFile) { "笔记不存在或已被移动" }
+                    writeTextAtomically(source, content)
+
+                    var finalFile = source
+                    var finalPath = relativePath
+                    var renamed = false
+                    var warning: String? = null
+                    if (autoRename) {
+                        try {
+                            val outcome = renameByTitleLocked(source, relativePath, title)
+                            finalFile = outcome.file
+                            finalPath = outcome.relativePath
+                            renamed = outcome.renamed
+                        } catch (e: Exception) {
+                            warning = e.message ?: "重命名笔记失败"
+                        }
+                    }
+
+                    if (renamed) {
+                        applyRenameSideEffects(relativePath, finalPath)
+                    } else {
+                        try {
+                            noteIndexRepository?.upsertContent(
+                                relativePath = relativePath,
+                                content = content,
+                                lastModified = finalFile.lastModified(),
+                            )
+                        } catch (_: Exception) {
+                            // 索引可重建，失败不影响文件保存
+                        }
+                    }
+                    SavedNote(finalPath, renamed = renamed, warning = warning)
                 }
             }
         }
@@ -227,20 +290,11 @@ class NoteRepository(
                 runCatching {
                     val source = resolveNoteFile(relativePath)
                     check(source.isFile) { "笔记不存在" }
-                    val dir = source.parentFile ?: error("笔记所在文件夹不存在")
-                    if (source.nameWithoutExtension.matchesNoteTitle(title)) return@runCatching relativePath
-                    val target = File(dir, "$title.md")
-                    if (target.exists()) return@runCatching relativePath
-                    check(source.renameTo(target)) { "重命名笔记失败" }
-                    val newPath = target.relativeTo(notesRoot).path
-                    notePinPreferences?.renamePath(relativePath, newPath)
-                    try {
-                        noteIndexRepository?.deleteNote(relativePath)
-                        noteIndexRepository?.indexNoteFile(newPath)
-                    } catch (_: Exception) {
-                        // 索引可重建，失败不影响文件操作
+                    val outcome = renameByTitleLocked(source, relativePath, title)
+                    if (outcome.renamed) {
+                        applyRenameSideEffects(relativePath, outcome.relativePath)
                     }
-                    newPath
+                    outcome.relativePath
                 }
             }
         }
@@ -263,12 +317,7 @@ class NoteRepository(
                     check(!target.exists()) { "当前文件夹已存在同名笔记「$title」" }
 
                     val updatedContent = replaceMarkdownTitle(source.readText(), title)
-                    val temp = File(dir, ".${source.name}.tmp")
-                    temp.writeText(updatedContent)
-                    if (!temp.renameTo(source)) {
-                        source.writeText(updatedContent)
-                        temp.delete()
-                    }
+                    writeTextAtomically(source, updatedContent)
                     check(source.renameTo(target)) { "重命名笔记失败" }
 
                     val newPath = target.relativeTo(notesRoot).path
@@ -362,6 +411,67 @@ class NoteRepository(
         val prefix = "$title ("
         if (!startsWith(prefix) || !endsWith(")")) return false
         return substring(prefix.length, length - 1).toIntOrNull()?.let { it >= 2 } == true
+    }
+
+    private data class TitleRenameOutcome(
+        val file: File,
+        val relativePath: String,
+        val renamed: Boolean,
+    )
+
+    /** 必须已持有 [RepoLock]。只做文件名判断与重命名，不更新置顶/索引等派生状态。 */
+    private fun renameByTitleLocked(source: File, relativePath: String, title: String): TitleRenameOutcome {
+        val dir = source.parentFile ?: error("笔记所在文件夹不存在")
+        if (source.nameWithoutExtension.matchesNoteTitle(title)) {
+            return TitleRenameOutcome(source, relativePath, renamed = false)
+        }
+        val target = File(dir, "$title.md")
+        if (target.exists()) {
+            return TitleRenameOutcome(source, relativePath, renamed = false)
+        }
+        check(source.renameTo(target)) { "重命名笔记失败" }
+        val newPath = target.relativeTo(notesRoot).path
+        return TitleRenameOutcome(target, newPath, renamed = true)
+    }
+
+    /** 改名成功后迁移置顶路径并更新索引；派生状态失败不影响已完成的文件改名。 */
+    private suspend fun applyRenameSideEffects(oldPath: String, newPath: String) {
+        try {
+            notePinPreferences?.renamePath(oldPath, newPath)
+        } catch (_: Exception) {
+            // 置顶偏好失败不影响文件改名
+        }
+        try {
+            noteIndexRepository?.deleteNote(oldPath)
+            noteIndexRepository?.indexNoteFile(newPath)
+        } catch (_: Exception) {
+            // 索引可重建，失败不影响文件改名
+        }
+    }
+
+    /** 先写同目录临时文件并 fsync，再原子替换目标文件；失败时清理临时文件。 */
+    private fun writeTextAtomically(target: File, content: String) {
+        val parent = target.parentFile ?: error("笔记所在文件夹不存在")
+        val temp = File(parent, ".mynote-tmp-${target.name}")
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(content.toByteArray(Charsets.UTF_8))
+                output.flush()
+                output.fd.sync()
+            }
+            try {
+                Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
     }
 
     /** 将相对路径解析为 notes 根目录内的 .md 文件，防止越权访问其他目录。 */

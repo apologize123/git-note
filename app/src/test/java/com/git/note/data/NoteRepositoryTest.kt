@@ -2,9 +2,13 @@ package com.git.note.data
 
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -88,5 +92,95 @@ class NoteRepositoryTest {
         assertEquals("修改 文件.md", manualPath)
         repository.saveNote(manualPath, "# 修改 文件\nupdated again\n").getOrThrow()
         assertEquals("# 修改 文件\nupdated again\n", File(realNotes, manualPath).readText())
+    }
+
+    @Test
+    fun `atomic save writes content and renames by title under a single operation`() = runBlocking {
+        val notes = File(folder.root, "atomic-save").apply { mkdirs() }
+        File(notes, "旧 标题.md").writeText("# 旧 标题\n")
+        val repository = NoteRepository(notes)
+
+        val saved = repository.saveNoteWithTitle(
+            relativePath = "旧 标题.md",
+            content = "# 新 标题\n正文\n",
+            title = "新 标题",
+        ).getOrThrow()
+
+        assertEquals("新 标题.md", saved.relativePath)
+        assertTrue(saved.renamed)
+        assertNull(saved.warning)
+        assertFalse(File(notes, "旧 标题.md").exists())
+        assertEquals("# 新 标题\n正文\n", File(notes, "新 标题.md").readText())
+        assertEquals(
+            listOf("新 标题.md"),
+            notes.listFiles().orEmpty().filter { it.isFile }.map { it.name },
+        )
+    }
+
+    @Test
+    fun `saving a missing source fails without recreating the old path`() = runBlocking {
+        val notes = File(folder.root, "missing-source").apply { mkdirs() }
+        val repository = NoteRepository(notes)
+
+        val result = repository.saveNoteWithTitle(
+            relativePath = "已被移动.md",
+            content = "# 已移动\n",
+            title = "已移动",
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(notes.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `auto rename can be disabled and existing target keeps the original file`() = runBlocking {
+        val notes = File(folder.root, "keep-name").apply { mkdirs() }
+        File(notes, "冲突文件.md").writeText("# 冲突文件\n")
+        File(notes, "目标.md").writeText("# 目标\n")
+        val repository = NoteRepository(notes)
+
+        val disabled = repository.saveNoteWithTitle(
+            relativePath = "冲突文件.md",
+            content = "# 新标题\n",
+            title = "新标题",
+            autoRename = false,
+        ).getOrThrow()
+        assertEquals("冲突文件.md", disabled.relativePath)
+        assertFalse(disabled.renamed)
+        assertFalse(File(notes, "新标题.md").exists())
+
+        val targetExists = repository.saveNoteWithTitle(
+            relativePath = "冲突文件.md",
+            content = "# 目标\n已更新\n",
+            title = "目标",
+        ).getOrThrow()
+        assertEquals("冲突文件.md", targetExists.relativePath)
+        assertFalse(targetExists.renamed)
+        assertEquals("# 目标\n已更新\n", File(notes, "冲突文件.md").readText())
+        assertEquals("# 目标\n", File(notes, "目标.md").readText())
+    }
+
+    @Test
+    fun `concurrent saves of the same source never recreate the renamed old path`() = runBlocking {
+        val notes = File(folder.root, "concurrent-save").apply { mkdirs() }
+        File(notes, "草稿.md").writeText("# 草稿\n")
+        val repository = NoteRepository(notes)
+
+        val results = (1..16).map { index ->
+            async(Dispatchers.IO) {
+                repository.saveNoteWithTitle(
+                    relativePath = "草稿.md",
+                    content = "# 并发 $index\n",
+                    title = "并发 $index",
+                )
+            }
+        }.awaitAll()
+
+        assertEquals(1, results.count { it.isSuccess })
+        val markdownFiles = notes.listFiles().orEmpty().filter { it.isFile && it.extension == "md" }
+        assertEquals(1, markdownFiles.size)
+        assertFalse(File(notes, "草稿.md").exists())
+        assertTrue(markdownFiles.single().name.startsWith("并发 "))
+        assertTrue(notes.listFiles().orEmpty().none { it.name.startsWith(".mynote-tmp-") })
     }
 }

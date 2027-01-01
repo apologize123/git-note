@@ -19,6 +19,7 @@ import com.git.note.ui.screen.editor.components.insertImageLinkMarkdown
 import com.git.note.ui.screen.editor.components.insertImageMarkdown
 import com.git.note.ui.screen.editor.components.isValidImageLink
 import com.git.note.ui.screen.editor.components.resolveToolbarOrder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class EditorViewModel(
@@ -56,6 +59,9 @@ class EditorViewModel(
     val stateFlow: StateFlow<EditorState> = _stateFlow.asStateFlow()
 
     private var autoSaveJob: Job? = null
+
+    /** 串行化保存：自动保存、返回保存与 ON_STOP 保存不能并发交叉执行。 */
+    private val saveMutex = Mutex()
 
     init {
         loadNote()
@@ -102,25 +108,27 @@ class EditorViewModel(
             } else {
                 TextRange(content.length)
             }
+            // 已有笔记打开时，若文件名与内容推导出的标题不一致则同步重命名；
+            // 解决冲突时编辑的是 Git 索引中的原路径文件，绝不能改名。
+            // 改名完成后才结束 loading 开放编辑，避免用户首次保存仍使用旧路径。
+            var relativePath = router.relativePath
+            var renameError: String? = null
+            if (!router.preserveFileName && fileNameOf(relativePath) != derivedTitle) {
+                noteRepository.renameNoteByTitle(relativePath, derivedTitle)
+                    .onSuccess { relativePath = it }
+                    .onFailure { error ->
+                        renameError = error.message ?: "重命名笔记失败"
+                    }
+            }
             _stateFlow.update {
                 it.copy(
+                    relativePath = relativePath,
                     textFieldValue = TextFieldValue(content, initialSelection),
                     isLoading = false,
                     isDirty = false,
-                    title = derivedTitle
+                    title = derivedTitle,
+                    message = renameError,
                 )
-            }
-            // 已有笔记打开时，若文件名与内容推导出的标题不一致则同步重命名；
-            // 解决冲突时编辑的是 Git 索引中的原路径文件，绝不能改名
-            val state = _stateFlow.value
-            if (!router.preserveFileName && fileNameOf(state.relativePath) != derivedTitle) {
-                noteRepository.renameNoteByTitle(state.relativePath, derivedTitle)
-                    .onSuccess { newPath ->
-                        _stateFlow.update { it.copy(relativePath = newPath, title = derivedTitle) }
-                    }
-                    .onFailure { error ->
-                        _stateFlow.update { it.copy(message = error.message ?: "重命名笔记失败") }
-                    }
             }
         }
     }
@@ -234,60 +242,66 @@ class EditorViewModel(
         }
     }
 
-    /** 立即保存全部未保存内容；[onDone] 在保存完成后回调（即使没有任何修改也会回调）。 */
-    fun saveNow(onDone: () -> Unit = {}) {
+    /** 立即保存全部未保存内容；[onSaved] 在串行化保存完成后回调（没有修改时也会成功回调）。 */
+    fun saveNow(onSaved: (Result<Unit>) -> Unit = {}) {
         autoSaveJob?.cancel()
         viewModelScope.launch {
-            saveContent()
-            onDone()
+            onSaved(saveContent())
         }
     }
 
     /**
-     * 将当前内容写入文件，并按内容推导的标题重命名 .md 文件。
-     * 使用 NonCancellable 保证即使 ViewModel 被清理
-     * （例如用户直接返回导致页面销毁）也不会中途取消写入。
+     * 将当前内容原子写入文件，并按内容推导的标题重命名 .md 文件。
+     * 使用 [saveMutex] 串行化并发保存；使用 [NonCancellable] 保证即使页面销毁也不会中途取消写入。
      */
-    private suspend fun saveContent() {
+    private suspend fun saveContent(): Result<Unit> = saveMutex.withLock {
         val snapshot = _stateFlow.value
-        if (!snapshot.isDirty) return
+        if (!snapshot.isDirty) return@withLock Result.success(Unit)
         val content = snapshot.textFieldValue.text
         val desiredTitle = NoteTitle.fromMarkdown(content)
         _stateFlow.update { it.copy(isSaving = true) }
 
-        var newPath = snapshot.relativePath
-        var failure: Throwable? = null
-        withContext(NonCancellable + Dispatchers.IO) {
-            noteRepository.saveNote(snapshot.relativePath, content)
-                .onFailure { failure = it }
-                .onSuccess {
-                    if (router.preserveFileName) {
-                        newPath = snapshot.relativePath
-                    } else {
-                        noteRepository.renameNoteByTitle(snapshot.relativePath, desiredTitle)
-                            .onSuccess { path -> newPath = path }
-                            .onFailure { failure = it }
-                    }
-                }
-        }
-
-        val error = failure
-        if (error != null) {
-            _stateFlow.update {
-                it.copy(isSaving = false, message = error.message ?: "保存失败")
-            }
-        } else {
-            _stateFlow.update { state ->
-                // 保存期间用户可能继续输入，内容不一致时仍视为未保存，且不用旧标题覆盖新标题
-                val stale = state.textFieldValue.text != content
-                state.copy(
-                    relativePath = newPath,
-                    title = if (stale) state.title else desiredTitle,
-                    isSaving = false,
-                    isDirty = stale
+        val result = try {
+            withContext(NonCancellable + Dispatchers.IO) {
+                noteRepository.saveNoteWithTitle(
+                    relativePath = snapshot.relativePath,
+                    content = content,
+                    title = desiredTitle,
+                    autoRename = !router.preserveFileName,
                 )
             }
+        } catch (e: CancellationException) {
+            _stateFlow.update { it.copy(isSaving = false) }
+            throw e
+        } catch (e: Exception) {
+            _stateFlow.update {
+                it.copy(isSaving = false, message = e.message ?: "保存失败")
+            }
+            return@withLock Result.failure(e)
         }
+
+        result.fold(
+            onSuccess = { saved ->
+                _stateFlow.update { state ->
+                    // 保存期间用户可能继续输入，内容不一致时仍视为未保存，且不用旧标题覆盖新标题
+                    val stale = state.textFieldValue.text != content
+                    state.copy(
+                        relativePath = saved.relativePath,
+                        title = if (stale) state.title else desiredTitle,
+                        isSaving = false,
+                        isDirty = stale,
+                        message = saved.warning,
+                    )
+                }
+                Result.success(Unit)
+            },
+            onFailure = { error ->
+                _stateFlow.update {
+                    it.copy(isSaving = false, message = error.message ?: "保存失败")
+                }
+                Result.failure(error)
+            },
+        )
     }
 
     fun messageShown() {

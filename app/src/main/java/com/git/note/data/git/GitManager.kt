@@ -1,6 +1,10 @@
 package com.git.note.data.git
 
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Date
 import java.util.TimeZone
 import org.eclipse.jgit.api.Git
@@ -792,11 +796,25 @@ class GitManager(
     private fun writeBytes(path: String, bytes: ByteArray) {
         val target = file(path)
         target.parentFile?.let { if (!it.exists()) it.mkdirs() }
-        val temp = File(target.parentFile, ".${target.name}.tmp")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(target)) {
-            target.writeBytes(bytes)
-            temp.delete()
+        val temp = File(target.parentFile, ".mynote-tmp-${target.name}")
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(bytes)
+                output.flush()
+                output.fd.sync()
+            }
+            try {
+                Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
         }
     }
 

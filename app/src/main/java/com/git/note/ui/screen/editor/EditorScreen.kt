@@ -1,5 +1,6 @@
 package com.git.note.ui.screen.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,6 +112,9 @@ fun EditorScreen(
         snackbarHostState.showSnackbar(message)
         actions.onMessageShown()
     }
+
+    // 系统返回 / 手势返回统一走编辑器的保存后返回逻辑，避免绕过保存直接出栈
+    BackHandler(onBack = actions.onBack)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
