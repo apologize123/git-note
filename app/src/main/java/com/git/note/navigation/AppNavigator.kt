@@ -31,4 +31,17 @@ class AppNavigator {
             backStack.removeLastOrNull()
         }
     }
+
+    /**
+     * 用目标页面替换当前栈顶页面（例如连接配置保存后发现冲突，替换为冲突解决页）。
+     * 返回时直接回到进入当前页之前的页面。
+     */
+    fun replaceCurrent(destination: NavKey) {
+        if (backStack.isNotEmpty()) {
+            backStack.removeLastOrNull()
+        }
+        if (backStack.lastOrNull() != destination) {
+            backStack.add(destination)
+        }
+    }
 }

@@ -58,7 +58,12 @@ class GitSyncManager(
             return
         }
         val current = status.value
-        val keepUnrelated = current.phase == GitSyncPhase.UNRELATED_HISTORIES
+        val persistedMessage = credentials.lastSync().second
+        // 「历史无关」不是 git 仓库里的持久化状态，重启后仅凭 phase 会误判为 IDLE，
+        // 结合内存/持久化的最后一条消息识别，避免显示成“已同步”却又提示历史无关。
+        val keepUnrelated = current.phase == GitSyncPhase.UNRELATED_HISTORIES ||
+            current.lastMessage == UNRELATED_MESSAGE ||
+            persistedMessage == UNRELATED_MESSAGE
         publish(
             config = config,
             phase = if (keepUnrelated) GitSyncPhase.UNRELATED_HISTORIES else GitSyncPhase.IDLE,

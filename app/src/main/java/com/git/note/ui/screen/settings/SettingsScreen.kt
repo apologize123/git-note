@@ -401,7 +401,15 @@ private data class SettingsBadgeInfo(
 
 private fun gitBadgeInfo(sync: GitSyncStatus): SettingsBadgeInfo {
     if (!sync.configured) return SettingsBadgeInfo("未配置", SettingsBadgeTone.NEUTRAL)
-    return when (sync.phase) {
+    val effectivePhase = if (
+        sync.phase == GitSyncPhase.IDLE &&
+        sync.lastMessage == com.git.note.data.git.GitSyncManager.UNRELATED_MESSAGE
+    ) {
+        GitSyncPhase.UNRELATED_HISTORIES
+    } else {
+        sync.phase
+    }
+    return when (effectivePhase) {
         GitSyncPhase.SYNCING -> SettingsBadgeInfo("同步中", SettingsBadgeTone.NEUTRAL, loading = true)
         GitSyncPhase.CONFLICT -> SettingsBadgeInfo("冲突 ${sync.conflictCount}", SettingsBadgeTone.ERROR)
         GitSyncPhase.UNRELATED_HISTORIES -> SettingsBadgeInfo("待选择", SettingsBadgeTone.WARNING)

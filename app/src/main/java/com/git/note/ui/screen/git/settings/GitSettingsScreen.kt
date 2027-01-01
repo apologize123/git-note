@@ -1,5 +1,6 @@
 package com.git.note.ui.screen.git.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.git.note.data.git.GitSyncManager
 import com.git.note.data.git.GitSyncPhase
 import com.git.note.data.git.GitSyncStatus
 import com.git.note.data.sync.SyncScheduleSettings
@@ -184,12 +186,14 @@ private fun SyncStatusCard(
     onOpenBackgroundSync: () -> Unit
 ) {
     val sync = state.status
+    val phase = effectiveSyncPhase(sync)
     val visual = syncStatusVisual(sync)
-    val syncing = state.busy || sync.phase == GitSyncPhase.SYNCING
+    val syncing = state.busy || phase == GitSyncPhase.SYNCING
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = visual.container)
+        colors = CardDefaults.cardColors(containerColor = visual.container),
+        border = BorderStroke(1.5.dp, visual.content.copy(alpha = 0.4f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -212,19 +216,26 @@ private fun SyncStatusCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = visual.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
                         color = visual.content
-                    )
+                    ) {
+                        Text(
+                            text = visual.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = visual.container,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                     visual.subtitle?.let { subtitle ->
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = visual.content.copy(alpha = 0.85f),
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp)
                         )
                     }
                 }
@@ -273,7 +284,7 @@ private fun SyncStatusCard(
                     color = MaterialTheme.colorScheme.error
                 )
             }
-            when (sync.phase) {
+            when (phase) {
                 GitSyncPhase.NOT_CONFIGURED -> {
                     Button(
                         onClick = actions.onEditConfig,
@@ -488,7 +499,7 @@ private data class SyncVisual(
 @Composable
 private fun syncStatusVisual(sync: GitSyncStatus): SyncVisual {
     val colors = MaterialTheme.colorScheme
-    return when (sync.phase) {
+    return when (effectiveSyncPhase(sync)) {
         GitSyncPhase.CONFLICT -> SyncVisual(
             label = "有 ${sync.conflictCount} 个冲突待解决",
             subtitle = "请进入冲突页逐项处理，全部解决后完成合并并推送",
@@ -565,7 +576,7 @@ private fun syncStatusVisual(sync: GitSyncStatus): SyncVisual {
     }
 }
 
-private fun shortStatusText(sync: GitSyncStatus): String = when (sync.phase) {
+private fun shortStatusText(sync: GitSyncStatus): String = when (effectiveSyncPhase(sync)) {
     GitSyncPhase.NOT_CONFIGURED -> "未配置"
     GitSyncPhase.SYNCING -> "正在同步…"
     GitSyncPhase.CONFLICT -> "有 ${sync.conflictCount} 个冲突"
@@ -585,6 +596,14 @@ private fun syncScheduleSummary(schedule: SyncScheduleSettings): String {
     val network = if (schedule.wifiOnly) "仅 Wi-Fi" else "任意网络"
     return "已开启 · $interval · $network"
 }
+
+/** 兼容旧状态：phase 为 IDLE 但最后消息是“历史无关”时，仍按待选择处理。 */
+private fun effectiveSyncPhase(sync: GitSyncStatus): GitSyncPhase =
+    if (sync.phase == GitSyncPhase.IDLE && sync.lastMessage == GitSyncManager.UNRELATED_MESSAGE) {
+        GitSyncPhase.UNRELATED_HISTORIES
+    } else {
+        sync.phase
+    }
 
 private fun backgroundSyncBrief(schedule: SyncScheduleSettings): String {
     if (!schedule.enabled) return "已关闭"

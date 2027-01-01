@@ -35,6 +35,16 @@ sealed interface GitConfigDialog {
     ) : GitConfigDialog
 }
 
+/** 保存成功后的去向 */
+enum class GitConfigExit {
+    /** 仅保存（未开启保存后自动同步）：返回上一页 */
+    BACK,
+    /** 保存并同步：用 Git 同步页替换当前连接配置页，展示同步结果/待选择状态 */
+    SYNC_STATUS,
+    /** 保存并首次同步后产生冲突：用冲突解决页替换当前连接配置页 */
+    CONFLICT,
+}
+
 data class GitConfigState(
     val title: String = "Git 连接配置",
     val status: GitSyncStatus = GitSyncStatus(),
@@ -49,8 +59,8 @@ data class GitConfigState(
     val busy: Boolean = false,
     val dialog: GitConfigDialog? = null,
     val message: String? = null,
-    /** 保存成功标记，由 Route 消费后返回上一页 */
-    val saved: Boolean = false,
+    /** 保存成功后的去向，由 Route 消费 */
+    val exit: GitConfigExit? = null,
 ) {
     /** 未写协议时按「使用 HTTP」开关补全协议头 */
     val effectiveRemoteUrl: String
@@ -131,5 +141,7 @@ data class GitConfigActions(
     val onBranchSwitchConfirm: () -> Unit = {},
     val onDialogDismiss: () -> Unit = {},
     val onMessageShown: () -> Unit = {},
-    val onSavedHandled: () -> Unit = {},
+    val onExitHandled: () -> Unit = {},
+    val onOpenConflictsReplacingSelf: () -> Unit = {},
+    val onOpenSyncReplacingSelf: () -> Unit = {},
 )

@@ -25,7 +25,7 @@ class GitConfigCoordinator(
     fun onBranchSwitchConfirm() = viewModel.confirmBranchSwitch()
     fun onDialogDismiss() = viewModel.dismissDialog()
     fun onMessageShown() = viewModel.messageShown()
-    fun onSavedHandled() = viewModel.savedHandled()
+    fun onExitHandled() = viewModel.exitHandled()
 }
 
 @Composable

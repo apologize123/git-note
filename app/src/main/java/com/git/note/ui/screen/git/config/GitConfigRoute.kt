@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
+import com.git.note.ui.screen.git.conflict.GitConflictDestination
+import com.git.note.ui.screen.git.settings.GitSettingsDestination
 import org.koin.compose.koinInject
 
 @Composable
@@ -15,10 +17,21 @@ fun GitConfigRoute(
     val uiState by coordinator.screenStateFlow.collectAsStateWithLifecycle(GitConfigState())
     val actions = rememberGitConfigActions(coordinator)
 
-    LaunchedEffect(uiState.saved) {
-        if (uiState.saved) {
-            actions.onSavedHandled()
-            actions.onBack()
+    LaunchedEffect(uiState.exit) {
+        when (uiState.exit) {
+            GitConfigExit.CONFLICT -> {
+                actions.onExitHandled()
+                actions.onOpenConflictsReplacingSelf()
+            }
+            GitConfigExit.SYNC_STATUS -> {
+                actions.onExitHandled()
+                actions.onOpenSyncReplacingSelf()
+            }
+            GitConfigExit.BACK -> {
+                actions.onExitHandled()
+                actions.onBack()
+            }
+            null -> Unit
         }
     }
 
@@ -47,7 +60,13 @@ fun rememberGitConfigActions(coordinator: GitConfigCoordinator): GitConfigAction
             onBranchSwitchConfirm = coordinator::onBranchSwitchConfirm,
             onDialogDismiss = coordinator::onDialogDismiss,
             onMessageShown = coordinator::onMessageShown,
-            onSavedHandled = coordinator::onSavedHandled,
+            onExitHandled = coordinator::onExitHandled,
+            onOpenConflictsReplacingSelf = {
+                navigator.replaceCurrent(GitConflictDestination)
+            },
+            onOpenSyncReplacingSelf = {
+                navigator.replaceCurrent(GitSettingsDestination())
+            },
         )
     }
 }

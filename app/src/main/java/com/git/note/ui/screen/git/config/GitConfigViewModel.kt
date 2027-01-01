@@ -235,10 +235,16 @@ class GitConfigViewModel(
                         GitSyncPhase.ERROR -> status.error ?: "首次同步失败"
                         else -> status.lastMessage ?: "配置已保存"
                     }
+                    val exit = when {
+                        status.phase == GitSyncPhase.CONFLICT -> GitConfigExit.CONFLICT
+                        // 保存并同步后进入同步状态页，避免切换分支保存后直接退回设置页
+                        form.autoSyncOnSave -> GitConfigExit.SYNC_STATUS
+                        else -> GitConfigExit.BACK
+                    }
                     _stateFlow.update {
                         it.copy(
                             busy = false,
-                            saved = true,
+                            exit = exit,
                             error = null,
                             secretVisible = false,
                             message = message,
@@ -255,5 +261,5 @@ class GitConfigViewModel(
     fun showDialog(dialog: GitConfigDialog) = _stateFlow.update { it.copy(dialog = dialog) }
     fun dismissDialog() = _stateFlow.update { it.copy(dialog = null) }
     fun messageShown() = _stateFlow.update { it.copy(message = null) }
-    fun savedHandled() = _stateFlow.update { it.copy(saved = false) }
+    fun exitHandled() = _stateFlow.update { it.copy(exit = null) }
 }
