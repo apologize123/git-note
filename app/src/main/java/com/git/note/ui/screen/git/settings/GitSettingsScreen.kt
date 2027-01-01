@@ -19,8 +19,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SyncDisabled
@@ -58,6 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.git.note.data.git.GitAuthType
 import com.git.note.data.git.GitSyncManager
 import com.git.note.data.git.GitSyncPhase
 import com.git.note.data.git.GitSyncStatus
@@ -84,7 +90,7 @@ fun GitSettingsScreen(
         actions.onMessageShown()
     }
 
-    when (val dialog = state.dialog) {
+    when (state.dialog) {
         GitSettingsDialog.Disconnect -> ConfirmDialog(
             title = "断开 Git 同步",
             body = "会移除远程配置与 .git 目录，本地笔记保留。",
@@ -264,18 +270,41 @@ private fun SyncStatusCard(
                     color = visual.content.copy(alpha = 0.85f)
                 )
             }
-            InfoLine("分支", sync.branch)
+            StatusInfoLine(
+                icon = Icons.AutoMirrored.Filled.CallSplit,
+                text = "分支 · ${sync.branch}",
+                maxLines = 1
+            )
             if (sync.remoteUrl.isNotBlank()) {
-                InfoLine("仓库", sync.remoteUrl)
+                StatusInfoLine(
+                    icon = Icons.Default.Link,
+                    text = "地址 · ${sync.remoteUrl}",
+                    maxLines = 2
+                )
             }
+            val account = when (sync.authType) {
+                GitAuthType.BASIC -> sync.username.ifBlank { "账号密码" }
+                GitAuthType.TOKEN -> "访问令牌"
+            }
+            StatusInfoLine(
+                icon = Icons.Default.Person,
+                text = "账号 · $account",
+                maxLines = 1
+            )
             sync.lastSyncAt?.let { at ->
-                InfoLine(
-                    "上次同步",
-                    formatSyncTime(at) + (sync.lastMessage?.let { " · $it" } ?: "")
+                StatusInfoLine(
+                    icon = Icons.Default.Schedule,
+                    text = "上次同步 · " + formatSyncTime(at) +
+                        (sync.lastMessage?.let { " · $it" } ?: ""),
+                    maxLines = 3
                 )
             }
             if (sync.hasCustomCertificate) {
-                InfoLine("自签证书", "已配置")
+                StatusInfoLine(
+                    icon = Icons.Default.Lock,
+                    text = "自签证书 · 已配置",
+                    maxLines = 1
+                )
             }
             sync.error?.let { error ->
                 Text(
@@ -440,20 +469,27 @@ private fun DangerZoneCard(
 }
 
 @Composable
-private fun InfoLine(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+private fun StatusInfoLine(
+    icon: ImageVector,
+    text: String,
+    maxLines: Int
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
         )
+        Spacer(Modifier.width(5.dp))
         Text(
-            text = value,
+            text = text,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 12.dp),
-            maxLines = 3,
+            modifier = Modifier.weight(1f),
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis
         )
     }

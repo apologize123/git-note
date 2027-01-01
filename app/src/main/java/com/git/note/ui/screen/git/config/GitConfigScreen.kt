@@ -100,6 +100,7 @@ fun GitConfigScreen(
                 TextButton(onClick = actions.onDialogDismiss) { Text("取消") }
             },
         )
+
         null -> Unit
     }
 
@@ -199,8 +200,12 @@ private fun ConfigForm(
                 enabled = !state.busy
             )
 
-            Text(text = "认证方式", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "认证方式", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.weight(1f))
                 GitAuthType.entries.forEach { type ->
                     FilterChip(
                         selected = form.authType == type,
@@ -379,10 +384,14 @@ private fun ConfigForm(
             ) {
                 when {
                     state.testing -> {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text("正在测试连接…")
                     }
+
                     state.testSuccess -> {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
@@ -392,6 +401,7 @@ private fun ConfigForm(
                         Spacer(Modifier.width(8.dp))
                         Text("连接已通过")
                     }
+
                     else -> Text("测试连接")
                 }
             }

@@ -19,13 +19,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ForkRight
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -284,7 +287,7 @@ private fun RemoteRepositoryCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.Sync,
+                            imageVector = Icons.Default.ForkRight,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
@@ -293,25 +296,25 @@ private fun RemoteRepositoryCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "远程仓库",
+                        text = "Git 配置",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        text = if (!sync.configured) {
-                            "未连接远程仓库"
-                        } else {
-                            val auth = when (sync.authType) {
-                                GitAuthType.BASIC -> if (sync.username.isBlank()) "账号密码" else "账号 ${sync.username}"
-                                GitAuthType.TOKEN -> "访问令牌"
-                            }
-                            "${sync.branch} · $auth"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!sync.configured) {
+                        Text(
+                            text = "未连接远程仓库",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        RemoteInfoLine(
+                            icon = Icons.AutoMirrored.Filled.CallSplit,
+                            text = "分支 · ${sync.branch}",
+                            maxLines = 1
+                        )
+                    }
                 }
                 SettingsStatusBadge(
                     text = badge.text,
@@ -333,12 +336,19 @@ private fun RemoteRepositoryCard(
                     Text("连接 Git 仓库")
                 }
             } else {
-                Text(
-                    text = sync.remoteUrl,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                RemoteInfoLine(
+                    icon = Icons.Default.Link,
+                    text = "地址 · ${sync.remoteUrl}",
+                    maxLines = 2
+                )
+                val account = when (sync.authType) {
+                    GitAuthType.BASIC -> sync.username.ifBlank { "账号密码" }
+                    GitAuthType.TOKEN -> "访问令牌"
+                }
+                RemoteInfoLine(
+                    icon = Icons.Default.Person,
+                    text = "账号 · $account",
+                    maxLines = 1
                 )
                 if (sync.phase == GitSyncPhase.ERROR && !sync.error.isNullOrBlank()) {
                     Text(
@@ -378,6 +388,33 @@ private fun RemoteRepositoryCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RemoteInfoLine(
+    icon: ImageVector,
+    text: String,
+    maxLines: Int
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
