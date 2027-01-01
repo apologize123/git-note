@@ -37,7 +37,7 @@ class AppAboutProvider(
         }.getOrNull()
         val appName = runCatching {
             context.applicationInfo.loadLabel(context.packageManager).toString()
-        }.getOrNull().orEmpty().ifBlank { "git-note" }
+        }.getOrNull().orEmpty().ifBlank { "Git Note" }
         val appInfo = context.applicationInfo
 
         return AppAboutInfo(
