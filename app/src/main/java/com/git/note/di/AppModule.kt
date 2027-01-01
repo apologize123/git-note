@@ -61,7 +61,8 @@ val appModule = module {
         NoteImageStore(
             rootDir = get(),
             contentResolver = androidContext().contentResolver,
-            editorPreferences = get()
+            editorPreferences = get(),
+            repoLock = get(),
         )
     }
 

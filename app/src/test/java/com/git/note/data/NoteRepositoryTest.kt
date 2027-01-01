@@ -1,10 +1,12 @@
 package com.git.note.data
 
+import com.git.note.data.git.RepoLock
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -182,5 +184,56 @@ class NoteRepositoryTest {
         assertFalse(File(notes, "草稿.md").exists())
         assertTrue(markdownFiles.single().name.startsWith("并发 "))
         assertTrue(notes.listFiles().orEmpty().none { it.name.startsWith(".mynote-tmp-") })
+    }
+
+    @Test
+    fun `create note and folder wait for the shared repository lock`() = runBlocking {
+        val notes = File(folder.root, "locked-create").apply { mkdirs() }
+        val lock = RepoLock()
+        val repository = NoteRepository(notes, repoLock = lock)
+        lock.mutex.lock()
+        try {
+            val noteJob = async(Dispatchers.IO) { repository.createNote(null) }
+            val folderJob = async(Dispatchers.IO) { repository.createFolder("工作") }
+            delay(80)
+            assertFalse(noteJob.isCompleted)
+            assertFalse(folderJob.isCompleted)
+            lock.mutex.unlock()
+            assertTrue(noteJob.await().isSuccess)
+            assertTrue(folderJob.await().isSuccess)
+        } finally {
+            if (lock.mutex.isLocked) lock.mutex.unlock()
+        }
+
+        assertEquals("# 未命名笔记\n\n", File(notes, "未命名笔记.md").readText())
+        assertTrue(File(notes, "工作").isDirectory)
+        assertTrue(notes.listFiles().orEmpty().none { it.name.startsWith(".mynote-tmp-") })
+    }
+
+    @Test
+    fun `rename and delete folder wait for lock and reject image or escaping folders`() = runBlocking {
+        val notes = File(folder.root, "locked-folder").apply { mkdirs() }
+        File(notes, "media").apply { mkdirs() }
+        File(notes, "旧目录").apply { mkdirs() }
+        val lock = RepoLock()
+        val repository = NoteRepository(notes, repoLock = lock)
+
+        assertTrue(repository.renameFolder("media", "新目录").isFailure)
+        assertTrue(repository.deleteFolder("media").isFailure)
+        assertTrue(repository.deleteFolder("../outside").isFailure)
+        assertTrue(File(notes, "media").isDirectory)
+
+        lock.mutex.lock()
+        try {
+            val renameJob = async(Dispatchers.IO) { repository.renameFolder("旧目录", "新目录") }
+            delay(80)
+            assertFalse(renameJob.isCompleted)
+            lock.mutex.unlock()
+            assertEquals("新目录", renameJob.await().getOrThrow().name)
+        } finally {
+            if (lock.mutex.isLocked) lock.mutex.unlock()
+        }
+        assertFalse(File(notes, "旧目录").exists())
+        assertTrue(File(notes, "新目录").isDirectory)
     }
 }

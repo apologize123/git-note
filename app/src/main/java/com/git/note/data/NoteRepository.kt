@@ -121,49 +121,68 @@ class NoteRepository(
 
     /** 创建文件夹，名称不合法或已存在时返回失败。 */
     suspend fun createFolder(name: String): Result<NoteFolder> = withContext(Dispatchers.IO) {
-        runCatching {
-            val folderName = validateFolderName(name)
-            val dir = File(notesRoot, folderName)
-            check(!dir.exists()) { "文件夹「$folderName」已存在" }
-            check(dir.mkdirs()) { "创建文件夹失败" }
-            NoteFolder(folderName)
+        repoLock.mutex.withLock {
+            runCatching {
+                val folderName = validateFolderName(name)
+                val dir = File(notesRoot, folderName)
+                check(!dir.exists()) { "文件夹「$folderName」已存在" }
+                check(dir.mkdirs()) { "创建文件夹失败" }
+                NoteFolder(folderName)
+            }
         }
     }
 
     /** 重命名文件夹，名称不合法、已存在或原文件夹不存在时返回失败。 */
-    suspend fun renameFolder(oldName: String, newName: String): Result<NoteFolder> = withContext(Dispatchers.IO) {
-        runCatching {
-            val targetName = validateFolderName(newName)
-            val dir = File(notesRoot, oldName)
-            check(dir.isDirectory) { "文件夹「$oldName」不存在" }
-            check(targetName != oldName) { "新名称与原名称相同" }
-            val target = File(notesRoot, targetName)
-            check(!target.exists()) { "文件夹「$targetName」已存在" }
-            check(dir.renameTo(target)) { "重命名失败" }
-            notePinPreferences?.renameFolder(oldName, targetName)
-            try {
-                noteIndexRepository?.syncFromDisk()
-            } catch (_: Exception) {
-                // 索引可重建，失败不影响文件操作
+    suspend fun renameFolder(oldName: String, newName: String): Result<NoteFolder> =
+        withContext(Dispatchers.IO) {
+            val result = repoLock.mutex.withLock {
+                runCatching {
+                    val targetName = validateFolderName(newName)
+                    val dir = resolveVisibleFolder(oldName)
+                    check(targetName != oldName) { "新名称与原名称相同" }
+                    val target = File(notesRoot, targetName)
+                    check(!target.exists()) { "文件夹「$targetName」已存在" }
+                    check(dir.renameTo(target)) { "重命名失败" }
+                    try {
+                        notePinPreferences?.renameFolder(oldName, targetName)
+                    } catch (_: Exception) {
+                        // 置顶偏好失败不影响文件夹改名
+                    }
+                    NoteFolder(targetName)
+                }
             }
-            NoteFolder(targetName)
+            if (result.isSuccess) {
+                try {
+                    noteIndexRepository?.syncFromDisk()
+                } catch (_: Exception) {
+                    // 索引可重建，失败不影响文件操作
+                }
+            }
+            result
         }
-    }
 
     /** 删除文件夹及其中的全部笔记。 */
     suspend fun deleteFolder(name: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val dir = File(notesRoot, name)
-            check(dir.isDirectory) { "文件夹「$name」不存在" }
-            check(dir.deleteRecursively()) { "删除文件夹失败" }
-            notePinPreferences?.removeFolder(name)
+        val result = repoLock.mutex.withLock {
+            runCatching {
+                val dir = resolveVisibleFolder(name)
+                check(dir.deleteRecursively()) { "删除文件夹失败" }
+                try {
+                    notePinPreferences?.removeFolder(name)
+                } catch (_: Exception) {
+                    // 置顶偏好失败不影响文件夹删除
+                }
+                Unit
+            }
+        }
+        if (result.isSuccess) {
             try {
                 noteIndexRepository?.syncFromDisk()
             } catch (_: Exception) {
                 // 索引可重建，失败不影响文件操作
             }
-            Unit
         }
+        result
     }
 
     /**
@@ -172,23 +191,25 @@ class NoteRepository(
      * @param folder 目标文件夹名；为 null 时创建在 notes 根目录
      */
     suspend fun createNote(folder: String?): Result<Note> = withContext(Dispatchers.IO) {
-        runCatching {
-            val dir = if (folder == null) {
-                notesRoot
-            } else {
-                File(notesRoot, folder).also { check(it.isDirectory) { "文件夹「$folder」不存在" } }
+        repoLock.mutex.withLock {
+            runCatching {
+                val dir = if (folder == null) {
+                    notesRoot
+                } else {
+                    resolveVisibleFolder(folder)
+                }
+                val title = generateUniqueTitle(dir)
+                val file = File(dir, "$title.md")
+                check(!file.exists()) { "创建笔记失败" }
+                writeTextAtomically(file, "# $title\n\n")
+                val note = file.toNote()
+                try {
+                    noteIndexRepository?.indexNoteFile(note.relativePath)
+                } catch (_: Exception) {
+                    // 索引可重建，失败不影响文件操作
+                }
+                note
             }
-            val title = generateUniqueTitle(dir)
-            val file = File(dir, "$title.md")
-            check(file.createNewFile()) { "创建笔记失败" }
-            file.writeText("# $title\n\n")
-            val note = file.toNote()
-            try {
-                noteIndexRepository?.indexNoteFile(note.relativePath)
-            } catch (_: Exception) {
-                // 索引可重建，失败不影响文件操作
-            }
-            note
         }
     }
 
@@ -344,9 +365,7 @@ class NoteRepository(
                         notesRoot
                     } else {
                         check(!isImageDirectory(targetFolder)) { "不能移动到图片资源目录" }
-                        File(notesRoot, targetFolder).also {
-                            check(it.isDirectory) { "目标文件夹「$targetFolder」不存在" }
-                        }
+                        resolveVisibleFolder(targetFolder)
                     }
                     if (source.parentFile?.absolutePath == targetDir.absolutePath) {
                         return@runCatching relativePath
@@ -472,6 +491,17 @@ class NoteRepository(
         } finally {
             if (temp.exists()) temp.delete()
         }
+    }
+
+    /** 解析仓库写操作可访问的现有可见文件夹：必须在 notes 内，且不是隐藏目录或图片资源目录。 */
+    private fun resolveVisibleFolder(name: String): File {
+        val root = notesRoot.canonicalFile
+        val dir = File(root, name).canonicalFile
+        check(dir.path.startsWith(root.path + File.separator)) { "非法的文件夹路径" }
+        check(dir.isDirectory) { "文件夹「$name」不存在" }
+        check(!dir.name.startsWith(".")) { "不能操作隐藏目录「${dir.name}」" }
+        check(!isImageDirectory(dir.name)) { "不能操作图片资源目录「${dir.name}」" }
+        return dir
     }
 
     /** 将相对路径解析为 notes 根目录内的 .md 文件，防止越权访问其他目录。 */
