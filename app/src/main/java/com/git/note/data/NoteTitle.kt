@@ -87,8 +87,8 @@ object NoteTitle {
         return s.trim()
     }
 
-    /** 清理文件名非法字符、合并空白、截断超长标题。 */
-    private fun sanitize(raw: String): String {
+    /** 清理文件名非法字符、合并空白、截断超长标题；仅由空白等组成时返回空字符串。 */
+    fun sanitize(raw: String): String {
         val cleaned = buildString {
             for (ch in raw) {
                 when {

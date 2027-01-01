@@ -17,11 +17,13 @@ data class NoteFolder(
  * @param lastModified 最后修改时间（毫秒时间戳）
  * @param relativePath 相对 notes 根目录的路径，用作列表项的唯一 key
  * @param preview 列表展示用的正文纯文本摘要（已去除常见 Markdown 标记）
+ * @param isPinned 是否被置顶（仅本地展示偏好，用于列表排序与图标展示）
  */
 data class Note(
     val title: String,
     val folder: String?,
     val lastModified: Long,
     val relativePath: String,
-    val preview: String = ""
+    val preview: String = "",
+    val isPinned: Boolean = false
 )

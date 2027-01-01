@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.git.note.data.NoteIndexRepository
+import com.git.note.data.NotePinPreferences
 import com.git.note.data.NoteRepository
 import com.git.note.data.git.GitSyncManager
 import com.git.note.data.git.GitSyncPhase
@@ -21,6 +22,7 @@ class NotesViewModel(
     val router: NotesDestination,
     private val noteRepository: NoteRepository,
     private val noteIndexRepository: NoteIndexRepository,
+    private val notePinPreferences: NotePinPreferences,
     noteChangeNotifier: NoteChangeNotifier,
     private val gitSyncManager: GitSyncManager
 ) : ViewModel() {
@@ -240,6 +242,110 @@ class NotesViewModel(
                     refresh()
                 }
                 .onFailure { showMessage(it.message ?: "删除失败") }
+        }
+    }
+
+    // ---- 笔记长按操作：置顶 / 重命名 / 移动 / 删除 ----
+
+    fun togglePinNote(relativePath: String) {
+        val pinned = notePinPreferences.toggle(relativePath)
+        showMessage(if (pinned) "已置顶" else "已取消置顶")
+        refresh()
+    }
+
+    fun requestRenameNote(relativePath: String, title: String) {
+        _stateFlow.update {
+            it.copy(noteDialog = NoteDialog.Rename(relativePath = relativePath, currentTitle = title, name = title))
+        }
+    }
+
+    fun requestMoveNote(relativePath: String, title: String, currentFolder: String?) {
+        _stateFlow.update {
+            it.copy(
+                noteDialog = NoteDialog.Move(
+                    relativePath = relativePath,
+                    title = title,
+                    currentFolder = currentFolder,
+                    targetFolder = currentFolder
+                )
+            )
+        }
+    }
+
+    fun requestDeleteNote(relativePath: String, title: String) {
+        _stateFlow.update {
+            it.copy(noteDialog = NoteDialog.Delete(relativePath = relativePath, title = title))
+        }
+    }
+
+    fun updateNoteDialogInput(input: String) {
+        _stateFlow.update { state ->
+            val dialog = state.noteDialog
+            if (dialog is NoteDialog.Rename) {
+                state.copy(noteDialog = dialog.copy(name = input))
+            } else {
+                state
+            }
+        }
+    }
+
+    fun updateMoveTargetFolder(folder: String?) {
+        _stateFlow.update { state ->
+            val dialog = state.noteDialog
+            if (dialog is NoteDialog.Move) {
+                state.copy(noteDialog = dialog.copy(targetFolder = folder))
+            } else {
+                state
+            }
+        }
+    }
+
+    fun dismissNoteDialog() {
+        _stateFlow.update { it.copy(noteDialog = null) }
+    }
+
+    fun confirmNoteDialog() {
+        when (val dialog = _stateFlow.value.noteDialog) {
+            null -> Unit
+            is NoteDialog.Rename -> submitRenameNote(dialog)
+            is NoteDialog.Move -> submitMoveNote(dialog)
+            is NoteDialog.Delete -> submitDeleteNote(dialog)
+        }
+    }
+
+    private fun submitRenameNote(dialog: NoteDialog.Rename) {
+        viewModelScope.launch {
+            noteRepository.renameNote(dialog.relativePath, dialog.name)
+                .onSuccess {
+                    _stateFlow.update { it.copy(noteDialog = null) }
+                    showMessage("已重命名笔记")
+                    refresh()
+                }
+                .onFailure { showMessage(it.message ?: "重命名笔记失败") }
+        }
+    }
+
+    private fun submitMoveNote(dialog: NoteDialog.Move) {
+        viewModelScope.launch {
+            noteRepository.moveNote(dialog.relativePath, dialog.targetFolder)
+                .onSuccess {
+                    _stateFlow.update { it.copy(noteDialog = null) }
+                    showMessage(if (dialog.targetFolder == null) "已移动到根目录" else "已移动到「${dialog.targetFolder}」")
+                    refresh()
+                }
+                .onFailure { showMessage(it.message ?: "移动笔记失败") }
+        }
+    }
+
+    private fun submitDeleteNote(dialog: NoteDialog.Delete) {
+        viewModelScope.launch {
+            noteRepository.deleteNote(dialog.relativePath)
+                .onSuccess {
+                    _stateFlow.update { it.copy(noteDialog = null) }
+                    showMessage("已删除笔记「${dialog.title}」")
+                    refresh()
+                }
+                .onFailure { showMessage(it.message ?: "删除笔记失败") }
         }
     }
 

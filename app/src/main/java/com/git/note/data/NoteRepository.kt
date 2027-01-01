@@ -23,7 +23,8 @@ class NoteRepository(
     private val rootDir: File,
     private val repoLock: RepoLock = RepoLock(),
     private val noteIndexRepository: NoteIndexRepository? = null,
-    private val editorPreferences: EditorPreferences? = null
+    private val editorPreferences: EditorPreferences? = null,
+    private val notePinPreferences: NotePinPreferences? = null
 ) {
 
     private val notesRoot: File
@@ -95,7 +96,16 @@ class NoteRepository(
                 ?.filter { it.isFile && it.isMarkdown() && !it.name.startsWith(".") }
                 .orEmpty()
         }
-        files.sortedByDescending { it.lastModified() }.map { it.toNote() }
+        val pinned = notePinPreferences?.pinnedPaths?.value.orEmpty()
+        files
+            .map { file ->
+                val relativePath = file.relativeTo(notesRoot).path
+                file.toNote(isPinned = relativePath in pinned)
+            }
+            .sortedWith(
+                compareByDescending<Note> { it.isPinned }
+                    .thenByDescending { it.lastModified }
+            )
     }
 
     /** 创建文件夹，名称不合法或已存在时返回失败。 */
@@ -119,6 +129,7 @@ class NoteRepository(
             val target = File(notesRoot, targetName)
             check(!target.exists()) { "文件夹「$targetName」已存在" }
             check(dir.renameTo(target)) { "重命名失败" }
+            notePinPreferences?.renameFolder(oldName, targetName)
             try {
                 noteIndexRepository?.syncFromDisk()
             } catch (_: Exception) {
@@ -134,6 +145,7 @@ class NoteRepository(
             val dir = File(notesRoot, name)
             check(dir.isDirectory) { "文件夹「$name」不存在" }
             check(dir.deleteRecursively()) { "删除文件夹失败" }
+            notePinPreferences?.removeFolder(name)
             try {
                 noteIndexRepository?.syncFromDisk()
             } catch (_: Exception) {
@@ -219,6 +231,7 @@ class NoteRepository(
                     val target = uniqueNoteFile(dir, title)
                     check(source.renameTo(target)) { "重命名笔记失败" }
                     val newPath = target.relativeTo(notesRoot).path
+                    notePinPreferences?.renamePath(relativePath, newPath)
                     try {
                         noteIndexRepository?.deleteNote(relativePath)
                         noteIndexRepository?.indexNoteFile(newPath)
@@ -229,6 +242,114 @@ class NoteRepository(
                 }
             }
         }
+
+    /**
+     * 手动重命名笔记：同时更新文件名与正文标题（若正文已有标题则改写标题行，否则在开头补一行 H1），
+     * 确保编辑器按内容推导标题时不会把名称改回去。返回新的相对路径。
+     */
+    suspend fun renameNote(relativePath: String, newTitle: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            repoLock.mutex.withLock {
+                runCatching {
+                    val source = resolveNoteFile(relativePath)
+                    check(source.isFile) { "笔记不存在" }
+                    val title = NoteTitle.sanitize(newTitle)
+                    check(title.isNotEmpty()) { "笔记名称不能为空" }
+                    val dir = source.parentFile ?: error("笔记所在文件夹不存在")
+                    if (source.nameWithoutExtension == title) return@runCatching relativePath
+                    val target = File(dir, "$title.md")
+                    check(!target.exists()) { "当前文件夹已存在同名笔记「$title」" }
+
+                    val updatedContent = replaceMarkdownTitle(source.readText(), title)
+                    val temp = File(dir, ".${source.name}.tmp")
+                    temp.writeText(updatedContent)
+                    if (!temp.renameTo(source)) {
+                        source.writeText(updatedContent)
+                        temp.delete()
+                    }
+                    check(source.renameTo(target)) { "重命名笔记失败" }
+
+                    val newPath = target.relativeTo(notesRoot).path
+                    notePinPreferences?.renamePath(relativePath, newPath)
+                    try {
+                        noteIndexRepository?.deleteNote(relativePath)
+                        noteIndexRepository?.indexNoteFile(newPath)
+                    } catch (_: Exception) {
+                        // 索引可重建，失败不影响文件操作
+                    }
+                    newPath
+                }
+            }
+        }
+
+    /** 移动笔记到指定文件夹（null 表示根目录）。目标位置已有同名笔记时失败，返回新的相对路径。 */
+    suspend fun moveNote(relativePath: String, targetFolder: String?): Result<String> =
+        withContext(Dispatchers.IO) {
+            repoLock.mutex.withLock {
+                runCatching {
+                    val source = resolveNoteFile(relativePath)
+                    check(source.isFile) { "笔记不存在" }
+                    val targetDir = if (targetFolder == null) {
+                        notesRoot
+                    } else {
+                        check(!isImageDirectory(targetFolder)) { "不能移动到图片资源目录" }
+                        File(notesRoot, targetFolder).also {
+                            check(it.isDirectory) { "目标文件夹「$targetFolder」不存在" }
+                        }
+                    }
+                    if (source.parentFile?.absolutePath == targetDir.absolutePath) {
+                        return@runCatching relativePath
+                    }
+                    val target = File(targetDir, source.name)
+                    check(!target.exists()) { "目标文件夹已存在同名笔记「${source.nameWithoutExtension}」" }
+                    check(source.renameTo(target)) { "移动笔记失败" }
+
+                    val newPath = target.relativeTo(notesRoot).path
+                    notePinPreferences?.renamePath(relativePath, newPath)
+                    try {
+                        noteIndexRepository?.deleteNote(relativePath)
+                        noteIndexRepository?.indexNoteFile(newPath)
+                    } catch (_: Exception) {
+                        // 索引可重建，失败不影响文件操作
+                    }
+                    newPath
+                }
+            }
+        }
+
+    /** 删除单篇笔记，同时移除搜索索引与置顶记录。 */
+    suspend fun deleteNote(relativePath: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            repoLock.mutex.withLock {
+                runCatching {
+                    val file = resolveNoteFile(relativePath)
+                    check(file.isFile) { "笔记不存在" }
+                    check(file.delete()) { "删除笔记失败" }
+                    notePinPreferences?.removePath(relativePath)
+                    try {
+                        noteIndexRepository?.deleteNote(relativePath)
+                    } catch (_: Exception) {
+                        // 索引可重建，失败不影响删除操作
+                    }
+                    Unit
+                }
+            }
+        }
+
+    /** 把 Markdown 正文的标题改成 [title]：已有标题行则替换，否则在文档开头补一行 H1。 */
+    private fun replaceMarkdownTitle(content: String, title: String): String {
+        val lines = content.lines()
+        val h1Index = lines.indexOfFirst { it.trim().startsWith("# ") }
+        if (h1Index >= 0) {
+            return lines.toMutableList().apply { this[h1Index] = "# $title" }.joinToString("\n")
+        }
+        val headingIndex = lines.indexOfFirst { Regex("^#{2,6}\\s+").containsMatchIn(it.trim()) }
+        if (headingIndex >= 0) {
+            return lines.toMutableList().apply { add(headingIndex, "# $title"); add(headingIndex + 1, "") }
+                .joinToString("\n")
+        }
+        return if (content.isBlank()) "# $title\n\n" else "# $title\n\n$content"
+    }
 
     /** 同目录下不冲突的笔记文件（标题重复时追加 " (2)"、" (3)"…）。 */
     private fun uniqueNoteFile(dir: File, title: String): File {
@@ -273,7 +394,7 @@ class NoteRepository(
 
     private fun File.isMarkdown(): Boolean = extension.equals("md", ignoreCase = true)
 
-    private fun File.toNote(): Note {
+    private fun File.toNote(isPinned: Boolean = false): Note {
         val parentName = parentFile?.takeIf { it.absolutePath != notesRoot.absolutePath }?.name
         val noteTitle = nameWithoutExtension
         val preview = runCatching { buildNotePreview(readText(), noteTitle) }.getOrDefault("")
@@ -282,7 +403,8 @@ class NoteRepository(
             folder = parentName,
             lastModified = lastModified(),
             relativePath = relativeTo(notesRoot).path,
-            preview = preview
+            preview = preview,
+            isPinned = isPinned
         )
     }
 

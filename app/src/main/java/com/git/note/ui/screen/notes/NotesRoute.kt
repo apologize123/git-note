@@ -84,6 +84,14 @@ fun rememberNotesActions(coordinator: NotesCoordinator): NotesActions {
             onDialogInputChange = coordinator::onDialogInputChange,
             onConfirmDialog = coordinator::onConfirmDialog,
             onDismissDialog = coordinator::onDismissDialog,
+            onTogglePinNote = coordinator::onTogglePinNote,
+            onRequestRenameNote = coordinator::onRequestRenameNote,
+            onRequestMoveNote = coordinator::onRequestMoveNote,
+            onRequestDeleteNote = coordinator::onRequestDeleteNote,
+            onNoteDialogInputChange = coordinator::onNoteDialogInputChange,
+            onNoteDialogTargetFolderChange = coordinator::onNoteDialogTargetFolderChange,
+            onConfirmNoteDialog = coordinator::onConfirmNoteDialog,
+            onDismissNoteDialog = coordinator::onDismissNoteDialog,
             onMessageShown = coordinator::onMessageShown
         )
     }

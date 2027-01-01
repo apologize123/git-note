@@ -37,6 +37,25 @@ class NotesCoordinator(
 
     fun onDismissDialog() = viewModel.dismissDialog()
 
+    fun onTogglePinNote(relativePath: String) = viewModel.togglePinNote(relativePath)
+
+    fun onRequestRenameNote(relativePath: String, title: String) =
+        viewModel.requestRenameNote(relativePath, title)
+
+    fun onRequestMoveNote(relativePath: String, title: String, currentFolder: String?) =
+        viewModel.requestMoveNote(relativePath, title, currentFolder)
+
+    fun onRequestDeleteNote(relativePath: String, title: String) =
+        viewModel.requestDeleteNote(relativePath, title)
+
+    fun onNoteDialogInputChange(input: String) = viewModel.updateNoteDialogInput(input)
+
+    fun onNoteDialogTargetFolderChange(folder: String?) = viewModel.updateMoveTargetFolder(folder)
+
+    fun onConfirmNoteDialog() = viewModel.confirmNoteDialog()
+
+    fun onDismissNoteDialog() = viewModel.dismissNoteDialog()
+
     fun onMessageShown() = viewModel.messageShown()
 }
 

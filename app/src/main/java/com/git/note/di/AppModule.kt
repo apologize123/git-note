@@ -4,6 +4,7 @@ import com.git.note.data.AppAboutProvider
 import com.git.note.data.EditorPreferences
 import com.git.note.data.NoteImageStore
 import com.git.note.data.NoteIndexRepository
+import com.git.note.data.NotePinPreferences
 import com.git.note.data.NoteRepository
 import com.git.note.data.SearchIndexPreferences
 import com.git.note.data.git.GitManager
@@ -26,6 +27,7 @@ import java.io.File
  */
 val appModule = module {
     single { EditorPreferences(context = androidContext()) }
+    single { NotePinPreferences(context = androidContext()) }
     single { AppAboutProvider(context = androidContext()) }
     single { RepoLock() }
     single { NoteChangeNotifier() }
@@ -51,7 +53,8 @@ val appModule = module {
             rootDir = get(),
             repoLock = get(),
             noteIndexRepository = get(),
-            editorPreferences = get()
+            editorPreferences = get(),
+            notePinPreferences = get()
         )
     }
     single {

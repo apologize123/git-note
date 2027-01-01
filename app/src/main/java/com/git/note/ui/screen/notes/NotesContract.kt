@@ -26,6 +26,30 @@ sealed interface FolderDialog {
     data class Delete(val target: String) : FolderDialog
 }
 
+/** 笔记长按菜单触发的弹窗状态 */
+sealed interface NoteDialog {
+    /** 重命名笔记（同时更新文件名与正文标题） */
+    data class Rename(
+        val relativePath: String,
+        val currentTitle: String,
+        val name: String = currentTitle
+    ) : NoteDialog
+
+    /** 移动笔记到其他文件夹或根目录 */
+    data class Move(
+        val relativePath: String,
+        val title: String,
+        val currentFolder: String?,
+        val targetFolder: String? = currentFolder
+    ) : NoteDialog
+
+    /** 删除笔记确认 */
+    data class Delete(
+        val relativePath: String,
+        val title: String
+    ) : NoteDialog
+}
+
 /**
  * 待执行的打开笔记请求（由 ViewModel 根据操作结果发出，UI 层 Actions 执行跳转）
  *
@@ -54,6 +78,8 @@ data class NotesState(
     /** 一次性提示消息（Snackbar） */
     val message: String? = null,
     val folderDialog: FolderDialog? = null,
+    /** 笔记长按菜单触发的弹窗（重命名 / 移动 / 删除） */
+    val noteDialog: NoteDialog? = null,
     /** 待打开的笔记（如新建笔记后直接进入编辑器） */
     val pendingOpen: NoteOpenRequest? = null,
     /** Git 同步状态（用于顶栏同步按钮的多状态展示） */
@@ -93,5 +119,19 @@ data class NotesActions(
     val onDialogInputChange: (String) -> Unit = {},
     val onConfirmDialog: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
+    /** 切换笔记置顶状态 */
+    val onTogglePinNote: (String) -> Unit = {},
+    /** 请求重命名笔记 */
+    val onRequestRenameNote: (String, String) -> Unit = { _, _ -> },
+    /** 请求移动笔记（路径、标题、当前文件夹） */
+    val onRequestMoveNote: (String, String, String?) -> Unit = { _, _, _ -> },
+    /** 请求删除笔记 */
+    val onRequestDeleteNote: (String, String) -> Unit = { _, _ -> },
+    /** 修改笔记重命名输入 */
+    val onNoteDialogInputChange: (String) -> Unit = {},
+    /** 修改移动目标文件夹（null 表示根目录） */
+    val onNoteDialogTargetFolderChange: (String?) -> Unit = {},
+    val onConfirmNoteDialog: () -> Unit = {},
+    val onDismissNoteDialog: () -> Unit = {},
     val onMessageShown: () -> Unit = {}
 )
