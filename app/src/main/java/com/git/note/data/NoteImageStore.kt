@@ -7,16 +7,22 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 笔记图片仓库：把用户从本机选择的图片复制到 app 私有目录 filesDir/notes/media 下，
- * 并在 Markdown 中引用为相对路径 `media/<文件名>`。
+ * 笔记图片仓库：把用户从本机选择的图片复制到笔记根目录下的图片资源目录（默认 filesDir/notes/media），
+ * 并在 Markdown 中引用为相对路径 `<图片目录>/<文件名>`。
  */
 class NoteImageStore(
     private val rootDir: File,
-    private val contentResolver: ContentResolver
+    private val contentResolver: ContentResolver,
+    private val editorPreferences: EditorPreferences
 ) {
 
     private val notesRoot: File
         get() = rootDir.also { it.mkdirs() }
+
+    private fun currentImageDir(): String =
+        editorPreferences.settings.value.imageDir
+            .takeIf { EditorSettings.isValidImageDirName(it) }
+            ?: MEDIA_DIR
 
     /** 导入一张本机图片，返回可写入 Markdown 的相对路径（如 `media/img_173...jpg`）。 */
     suspend fun importImage(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
@@ -27,7 +33,8 @@ class NoteImageStore(
                 "image/gif" -> "gif"
                 else -> "jpg"
             }
-            val mediaDir = File(notesRoot, MEDIA_DIR)
+            val imageDirName = currentImageDir()
+            val mediaDir = File(notesRoot, imageDirName)
             check(mediaDir.exists() || mediaDir.mkdirs()) { "创建图片目录失败" }
             val file = File(mediaDir, "img_${System.currentTimeMillis()}.$ext")
             val input = contentResolver.openInputStream(uri) ?: error("无法读取所选图片")
@@ -35,7 +42,7 @@ class NoteImageStore(
                 file.outputStream().use { target -> source.copyTo(target) }
             }
             check(file.length() > 0L) { "所选图片为空" }
-            "$MEDIA_DIR/${file.name}"
+            "$imageDirName/${file.name}"
         }
     }
 
@@ -62,7 +69,7 @@ class NoteImageStore(
     }
 
     companion object {
-        /** notes 目录下用于存放笔记图片的子目录名（不对抽屉展示为文件夹） */
+        /** 默认图片资源目录名（不对抽屉展示为文件夹） */
         const val MEDIA_DIR = "media"
     }
 }

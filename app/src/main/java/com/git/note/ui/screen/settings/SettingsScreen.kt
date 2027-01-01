@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
@@ -39,6 +40,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -84,6 +86,16 @@ fun SettingsScreen(
             onEnabledChange = actions.onAutoSaveEnabledChange,
             onDelayChange = actions.onAutoSaveDelayChange,
             onDismiss = actions.onDismissAutoSaveDialog
+        )
+    }
+    if (state.isImageDirDialogVisible) {
+        ImageDirDialog(
+            input = state.imageDirInput,
+            error = state.imageDirError,
+            currentDir = state.imageDir,
+            onInputChange = actions.onImageDirInputChange,
+            onConfirm = actions.onConfirmImageDir,
+            onDismiss = actions.onDismissImageDirDialog
         )
     }
 
@@ -200,6 +212,22 @@ fun SettingsScreen(
                                     } else {
                                         SettingsBadgeTone.NEUTRAL
                                     }
+                                )
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        SettingsListItem(
+                            icon = Icons.Default.Image,
+                            title = "图片资源目录",
+                            summary = "新插入的图片保存到笔记根目录下的 ${state.imageDir} 文件夹",
+                            onClick = actions.onShowImageDirDialog,
+                            badge = {
+                                SettingsStatusBadge(
+                                    text = state.imageDir,
+                                    tone = SettingsBadgeTone.NEUTRAL
                                 )
                             }
                         )
@@ -579,6 +607,59 @@ private fun AutoSaveDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(text = "完成")
+            }
+        }
+    )
+}
+
+/** 图片资源目录设置弹窗：修改笔记根目录下的图片文件夹名称（仅影响之后插入的图片）。 */
+@Composable
+private fun ImageDirDialog(
+    input: String,
+    error: String?,
+    currentDir: String,
+    onInputChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val validationError = EditorSettings.validateImageDirName(input)
+    val shownError = error ?: validationError
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "图片资源目录") },
+        text = {
+            Column {
+                Text(
+                    text = "相对于笔记根目录的文件夹名称，当前为 $currentDir。修改后仅影响之后新插入的图片，已有 Markdown 图片链接保持不变。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(text = "目录名称") },
+                    placeholder = { Text(text = EditorSettings.DEFAULT_IMAGE_DIR) },
+                    singleLine = true,
+                    isError = shownError != null,
+                    supportingText = {
+                        Text(text = shownError ?: "仅支持单层目录名，例如 media、assets")
+                    }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = validationError == null
+            ) {
+                Text(text = "保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "取消")
             }
         }
     )

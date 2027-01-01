@@ -50,13 +50,15 @@ val appModule = module {
         NoteRepository(
             rootDir = get(),
             repoLock = get(),
-            noteIndexRepository = get()
+            noteIndexRepository = get(),
+            editorPreferences = get()
         )
     }
     single {
         NoteImageStore(
             rootDir = get(),
-            contentResolver = androidContext().contentResolver
+            contentResolver = androidContext().contentResolver,
+            editorPreferences = get()
         )
     }
 

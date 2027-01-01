@@ -78,10 +78,31 @@ data class EditorSettings(
     /** 是否在输入停顿后自动保存（关闭后仍会在返回/切后台时保存） */
     val autoSaveEnabled: Boolean = true,
     /** 自动保存延迟（毫秒） */
-    val autoSaveDelayMs: Long = DEFAULT_AUTO_SAVE_DELAY_MS
+    val autoSaveDelayMs: Long = DEFAULT_AUTO_SAVE_DELAY_MS,
+    /** 图片资源目录名称（位于笔记根目录下，仅影响之后新插入的图片） */
+    val imageDir: String = DEFAULT_IMAGE_DIR
 ) {
     companion object {
         const val DEFAULT_AUTO_SAVE_DELAY_MS = 700L
         val AUTO_SAVE_DELAY_OPTIONS_MS = listOf(500L, 700L, 1000L, 2000L, 5000L)
+
+        const val DEFAULT_IMAGE_DIR = NoteImageStore.MEDIA_DIR
+        const val MAX_IMAGE_DIR_LENGTH = 30
+        private const val ILLEGAL_IMAGE_DIR_CHARS = "\\/:*?\"<>|"
+
+        /** 校验图片资源目录名称，合法返回 null，否则返回错误文案。 */
+        fun validateImageDirName(input: String): String? {
+            val name = input.trim()
+            return when {
+                name.isEmpty() -> "目录名称不能为空"
+                name.length > MAX_IMAGE_DIR_LENGTH -> "目录名称不能超过 $MAX_IMAGE_DIR_LENGTH 个字符"
+                name.startsWith(".") -> "目录名称不能以 . 开头"
+                name.any { it in ILLEGAL_IMAGE_DIR_CHARS } -> "目录名称不能包含 \\ / : * ? \" < > |"
+                name.equals(NoteRepository.ALL_NOTES_NAME, ignoreCase = true) -> "「${NoteRepository.ALL_NOTES_NAME}」为保留名称"
+                else -> null
+            }
+        }
+
+        fun isValidImageDirName(input: String): Boolean = validateImageDirName(input) == null
     }
 }

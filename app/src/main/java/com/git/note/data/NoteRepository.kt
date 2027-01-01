@@ -22,16 +22,32 @@ import java.io.File
 class NoteRepository(
     private val rootDir: File,
     private val repoLock: RepoLock = RepoLock(),
-    private val noteIndexRepository: NoteIndexRepository? = null
+    private val noteIndexRepository: NoteIndexRepository? = null,
+    private val editorPreferences: EditorPreferences? = null
 ) {
 
     private val notesRoot: File
         get() = rootDir.also { it.mkdirs() }
 
-    /** 所有文件夹，按名称排序（图片目录 media 不对用户展示）。 */
+    private fun currentImageDir(): String =
+        editorPreferences?.settings?.value?.imageDir
+            ?.takeIf { EditorSettings.isValidImageDirName(it) }
+            ?: NoteImageStore.MEDIA_DIR
+
+    private fun isImageDirectory(name: String): Boolean {
+        val configured = currentImageDir()
+        return name.equals(NoteImageStore.MEDIA_DIR, ignoreCase = true) ||
+            name.equals(configured, ignoreCase = true)
+    }
+
+    /** 所有文件夹，按名称排序（图片目录不对用户展示）。 */
     suspend fun getFolders(): List<NoteFolder> = withContext(Dispatchers.IO) {
         notesRoot.listFiles()
-            ?.filter { it.isDirectory && !it.name.startsWith(".") && !it.name.equals(NoteImageStore.MEDIA_DIR, ignoreCase = true) }
+            ?.filter {
+                it.isDirectory &&
+                    !it.name.startsWith(".") &&
+                    !isImageDirectory(it.name)
+            }
             ?.sortedBy { it.name.lowercase() }
             ?.map { dir ->
                 val count = dir.listFiles()
@@ -45,8 +61,17 @@ class NoteRepository(
     /** 统计全部 Markdown 笔记数量（包含根目录与所有文件夹）。 */
     suspend fun countAllNotes(): Int = withContext(Dispatchers.IO) {
         notesRoot.walkTopDown()
-            .onEnter { !it.name.startsWith(".") }
+            .onEnter { dir ->
+                !dir.name.startsWith(".") &&
+                    !(dir.parentFile?.absolutePath == notesRoot.absolutePath && isImageDirectory(dir.name))
+            }
             .count { it.isFile && it.isMarkdown() && !it.name.startsWith(".") }
+    }
+
+    /** 指定目录下是否已包含笔记（用于避免把已有笔记文件夹改成图片资源目录）。 */
+    suspend fun hasNotesInDirectory(name: String): Boolean = withContext(Dispatchers.IO) {
+        val dir = File(notesRoot, name)
+        dir.isDirectory && dir.walkTopDown().any { it.isFile && it.isMarkdown() }
     }
 
     /**
@@ -57,7 +82,10 @@ class NoteRepository(
     suspend fun getNotes(folder: String?): List<Note> = withContext(Dispatchers.IO) {
         val files = if (folder == null) {
             notesRoot.walkTopDown()
-                .onEnter { !it.name.startsWith(".") }
+                .onEnter { dir ->
+                    !dir.name.startsWith(".") &&
+                        !(dir.parentFile?.absolutePath == notesRoot.absolutePath && isImageDirectory(dir.name))
+                }
                 .filter { it.isFile && it.isMarkdown() && !it.name.startsWith(".") }
                 .toList()
         } else {
@@ -230,6 +258,7 @@ class NoteRepository(
         check(folderName.length <= MAX_FOLDER_NAME_LENGTH) { "文件夹名称不能超过 $MAX_FOLDER_NAME_LENGTH 个字符" }
         check(!folderName.startsWith(".")) { "名称不能以 . 开头" }
         check(folderName.none { it in ILLEGAL_NAME_CHARS }) { "名称不能包含 \\ / : * ? \" < > |" }
+        check(!isImageDirectory(folderName)) { "「$folderName」为保留的图片资源目录名" }
         return folderName
     }
 

@@ -33,6 +33,14 @@ data class SettingsState(
     val autoSaveDelayMs: Long = EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS,
     /** 是否显示「自动保存」设置弹窗 */
     val isAutoSaveDialogVisible: Boolean = false,
+    /** 图片资源目录（相对笔记根目录的文件夹名，仅影响之后新插入的图片） */
+    val imageDir: String = EditorSettings.DEFAULT_IMAGE_DIR,
+    /** 是否显示「图片资源目录」设置弹窗 */
+    val isImageDirDialogVisible: Boolean = false,
+    /** 「图片资源目录」弹窗输入值 */
+    val imageDirInput: String = EditorSettings.DEFAULT_IMAGE_DIR,
+    /** 「图片资源目录」弹窗错误提示（如目录已被笔记占用） */
+    val imageDirError: String? = null,
     /** 全文索引状态与配置（用于展示摘要） */
     val indexStatus: IndexStatus = IndexStatus(),
     val indexSettings: SearchIndexSettings = SearchIndexSettings(),
@@ -62,6 +70,14 @@ data class SettingsActions(
     val onAutoSaveEnabledChange: (Boolean) -> Unit = {},
     /** 修改自动保存延迟 */
     val onAutoSaveDelayChange: (Long) -> Unit = {},
+    /** 打开图片资源目录设置弹窗 */
+    val onShowImageDirDialog: () -> Unit = {},
+    /** 关闭图片资源目录设置弹窗 */
+    val onDismissImageDirDialog: () -> Unit = {},
+    /** 修改图片资源目录输入 */
+    val onImageDirInputChange: (String) -> Unit = {},
+    /** 确认保存图片资源目录 */
+    val onConfirmImageDir: () -> Unit = {},
     /** 打开全文索引配置页 */
     val onOpenIndexSettings: () -> Unit = {},
     /** 打开 Git 同步配置页 */

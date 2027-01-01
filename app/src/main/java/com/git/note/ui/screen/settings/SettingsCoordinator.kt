@@ -24,6 +24,14 @@ class SettingsCoordinator(
     fun onAutoSaveEnabledChange(enabled: Boolean) = viewModel.setAutoSaveEnabled(enabled)
 
     fun onAutoSaveDelayChange(delayMs: Long) = viewModel.setAutoSaveDelayMs(delayMs)
+
+    fun showImageDirDialog() = viewModel.showImageDirDialog()
+
+    fun dismissImageDirDialog() = viewModel.dismissImageDirDialog()
+
+    fun onImageDirInputChange(input: String) = viewModel.updateImageDirInput(input)
+
+    fun confirmImageDir() = viewModel.confirmImageDir()
 }
 
 @Composable

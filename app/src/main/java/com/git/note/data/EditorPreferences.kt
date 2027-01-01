@@ -88,6 +88,20 @@ class EditorPreferences(context: Context) {
         update { it.copy(autoSaveDelayMs = normalized) }
     }
 
+    // ---- 图片资源目录 ----
+
+    /** 设置图片资源目录名称（相对笔记根目录）；名称不合法时返回 false。 */
+    fun setImageDir(dirName: String): Boolean {
+        val normalized = dirName.trim()
+        if (!EditorSettings.isValidImageDirName(normalized)) return false
+        update { it.copy(imageDir = normalized) }
+        return true
+    }
+
+    fun resetImageDir() {
+        update { it.copy(imageDir = EditorSettings.DEFAULT_IMAGE_DIR) }
+    }
+
     // ---- 内部实现 ----
 
     private inline fun update(transform: (EditorSettings) -> EditorSettings) {
@@ -107,6 +121,7 @@ class EditorPreferences(context: Context) {
             putFloat(KEY_PREVIEW_H6_FONT_SIZE, fonts.previewH6Sp)
             putBoolean(KEY_AUTO_SAVE_ENABLED, updated.autoSaveEnabled)
             putLong(KEY_AUTO_SAVE_DELAY_MS, updated.autoSaveDelayMs)
+            putString(KEY_IMAGE_DIR, updated.imageDir)
         }
     }
 
@@ -141,12 +156,17 @@ class EditorPreferences(context: Context) {
         val autoSaveDelayMs = prefs.getLong(KEY_AUTO_SAVE_DELAY_MS, EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS)
             .takeIf { it in EditorSettings.AUTO_SAVE_DELAY_OPTIONS_MS }
             ?: EditorSettings.DEFAULT_AUTO_SAVE_DELAY_MS
+        val imageDir = prefs.getString(KEY_IMAGE_DIR, EditorSettings.DEFAULT_IMAGE_DIR)
+            ?.trim()
+            ?.takeIf { EditorSettings.isValidImageDirName(it) }
+            ?: EditorSettings.DEFAULT_IMAGE_DIR
         return EditorSettings(
             toolbarOrder = order,
             hiddenToolbarActions = hidden,
             fontSizes = fonts,
             autoSaveEnabled = prefs.getBoolean(KEY_AUTO_SAVE_ENABLED, true),
-            autoSaveDelayMs = autoSaveDelayMs
+            autoSaveDelayMs = autoSaveDelayMs,
+            imageDir = imageDir
         )
     }
 
@@ -165,6 +185,7 @@ class EditorPreferences(context: Context) {
         const val KEY_PREVIEW_H6_FONT_SIZE = "preview_h6_font_size_sp"
         const val KEY_AUTO_SAVE_ENABLED = "auto_save_enabled"
         const val KEY_AUTO_SAVE_DELAY_MS = "auto_save_delay_ms"
+        const val KEY_IMAGE_DIR = "image_dir"
         const val SEPARATOR = ","
     }
 }
