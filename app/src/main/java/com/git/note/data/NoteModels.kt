@@ -14,10 +14,12 @@ data class NoteFolder(
  * @param folder 所在文件夹名；为 null 表示直接位于 notes 根目录
  * @param lastModified 最后修改时间（毫秒时间戳）
  * @param relativePath 相对 notes 根目录的路径，用作列表项的唯一 key
+ * @param preview 列表展示用的正文纯文本摘要（已去除常见 Markdown 标记）
  */
 data class Note(
     val title: String,
     val folder: String?,
     val lastModified: Long,
-    val relativePath: String
+    val relativePath: String,
+    val preview: String = ""
 )

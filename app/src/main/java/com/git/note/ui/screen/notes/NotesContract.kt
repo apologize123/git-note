@@ -57,7 +57,9 @@ data class NotesState(
     /** Git 同步状态（用于顶栏同步按钮的多状态展示） */
     val gitStatus: GitSyncStatus = GitSyncStatus(),
     /** 顶栏同步按钮触发的待处理跳转（配置页 / 冲突页） */
-    val pendingSyncNav: SyncNavTarget? = null
+    val pendingSyncNav: SyncNavTarget? = null,
+    /** 列表滚动到顶部的信号：新建笔记或切换文件夹时递增，确保最新记录处于可视区域 */
+    val scrollToTopToken: Int = 0
 )
 
 /**

@@ -318,6 +318,8 @@ private fun EditorPane(
         val viewportHeight = viewportHeightFlow.value
         if (viewportHeight <= 0) return
         val cursorIndex = value.selection.end.coerceIn(0, value.text.length)
+        // 文本刚变化时 layoutResult 可能仍是上一帧的布局，先保证偏移量不超过旧布局长度
+        if (cursorIndex > layout.layoutInput.text.length) return
         val cursor = layout.getCursorRect(cursorIndex)
         val margin = with(density) { 24.dp.toPx() }
         val current = scrollState.value
@@ -349,6 +351,8 @@ private fun EditorPane(
                 val vh = viewportHeightFlow.value
                 if (vh <= 0) return@collectLatest
                 val cursorIndex = latestValue.selection.end.coerceIn(0, latestValue.text.length)
+                // 视口变化与文本变化可能同时发生：layout 可能落后于最新文本，避免越界崩溃
+                if (cursorIndex > layout.layoutInput.text.length) return@collectLatest
                 val cursor = layout.getCursorRect(cursorIndex)
                 val margin = with(density) { 24.dp.toPx() }
                 val current = scrollState.value

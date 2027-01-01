@@ -119,7 +119,8 @@ class NotesViewModel(
         _stateFlow.update {
             it.copy(
                 selectedFolder = folder,
-                title = folder ?: NoteRepository.ALL_NOTES_NAME
+                title = folder ?: NoteRepository.ALL_NOTES_NAME,
+                scrollToTopToken = it.scrollToTopToken + 1
             )
         }
         refresh()
@@ -131,9 +132,13 @@ class NotesViewModel(
             noteRepository.createNote(folder)
                 .onSuccess { note ->
                     refresh()
-                    // 新建后直接进入编辑器（以「编辑」模式打开）
+                    // 新建后直接进入编辑器（以「编辑」模式打开），并请求列表回到顶部
+                    // 保证返回列表时新笔记位于可视区域内
                     _stateFlow.update {
-                        it.copy(pendingOpen = NoteOpenRequest(note.relativePath, startInEdit = true))
+                        it.copy(
+                            pendingOpen = NoteOpenRequest(note.relativePath, startInEdit = true),
+                            scrollToTopToken = it.scrollToTopToken + 1
+                        )
                     }
                 }
                 .onFailure { showMessage(it.message ?: "创建笔记失败") }

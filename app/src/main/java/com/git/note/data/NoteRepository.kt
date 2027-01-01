@@ -234,11 +234,14 @@ class NoteRepository(
 
     private fun File.toNote(): Note {
         val parentName = parentFile?.takeIf { it.absolutePath != notesRoot.absolutePath }?.name
+        val noteTitle = nameWithoutExtension
+        val preview = runCatching { buildNotePreview(readText(), noteTitle) }.getOrDefault("")
         return Note(
-            title = nameWithoutExtension,
+            title = noteTitle,
             folder = parentName,
             lastModified = lastModified(),
-            relativePath = relativeTo(notesRoot).path
+            relativePath = relativeTo(notesRoot).path,
+            preview = preview
         )
     }
 

@@ -1,5 +1,12 @@
 package com.git.note.ui.screen.notes
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
@@ -27,6 +38,7 @@ import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -34,20 +46,25 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -55,14 +72,13 @@ import com.git.note.data.Note
 import com.git.note.data.NoteFolder
 import com.git.note.data.git.GitSyncPhase
 import com.git.note.data.git.GitSyncStatus
-import androidx.compose.material3.LinearProgressIndicator
 import com.git.note.ui.screen.notes.components.FolderDialogHost
 import com.git.note.ui.screen.notes.components.NotesDrawer
 import com.git.note.ui.theme.GitnoteTheme
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,20 +121,33 @@ fun NotesScreen(
                 Column {
                     TopAppBar(
                         title = {
-                            Text(
-                                text = state.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column {
+                                Text(
+                                    text = state.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = when {
+                                        state.isLoading && state.notes.isEmpty() -> "加载中…"
+                                        else -> "共 ${state.notes.size} 篇笔记"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         },
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = "打开文件夹列表"
-                            )
-                        }
-                    },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "打开文件夹列表"
+                                )
+                            }
+                        },
                         actions = {
                             IconButton(onClick = actions.onOpenSearch) {
                                 Icon(
@@ -138,7 +167,10 @@ fun NotesScreen(
                             }
                         }
                     )
-                    if (state.gitStatus.configured && state.gitStatus.phase == GitSyncPhase.SYNCING) {
+                    AnimatedVisibility(
+                        visible = state.gitStatus.configured &&
+                            state.gitStatus.phase == GitSyncPhase.SYNCING
+                    ) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
@@ -158,7 +190,9 @@ fun NotesScreen(
                 isLoading = state.isLoading,
                 selectedFolder = state.selectedFolder,
                 contentPadding = innerPadding,
-                onOpenNote = actions.onOpenNote
+                onOpenNote = actions.onOpenNote,
+                onAddNote = actions.onAddNote,
+                scrollToTopToken = state.scrollToTopToken
             )
         }
     }
@@ -174,65 +208,199 @@ private fun NotesListContent(
     isLoading: Boolean,
     selectedFolder: String?,
     contentPadding: PaddingValues,
-    onOpenNote: (String) -> Unit
+    onOpenNote: (String) -> Unit,
+    onAddNote: () -> Unit,
+    scrollToTopToken: Int
 ) {
+    val listState = rememberLazyListState()
+    // 新建笔记或切换文件夹后回到顶部，避免新记录落在当前视口之外
+    LaunchedEffect(scrollToTopToken, selectedFolder) {
+        if (notes.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
     when {
         isLoading && notes.isEmpty() -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
+            NotesLoadingSkeleton(contentPadding = contentPadding)
         }
 
         notes.isEmpty() -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding)
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Outlined.Description,
-                        contentDescription = null,
-                        modifier = Modifier.size(56.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = if (selectedFolder == null) "还没有笔记" else "「$selectedFolder」里还没有笔记",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "点击右下角 + 新建一篇 Markdown 笔记",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            NotesEmptyState(
+                selectedFolder = selectedFolder,
+                contentPadding = contentPadding,
+                onAddNote = onAddNote
+            )
         }
 
         else -> {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(notes, key = { it.relativePath }) { note ->
                     NoteListItem(
                         note = note,
                         showFolder = selectedFolder == null,
-                        onClick = { onOpenNote(note.relativePath) }
+                        onClick = { onOpenNote(note.relativePath) },
+                        modifier = Modifier.animateItem()
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotesLoadingSkeleton(contentPadding: PaddingValues) {
+    val transition = rememberInfiniteTransition(label = "notesSkeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeletonAlpha"
+    )
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        userScrollEnabled = false
+    ) {
+        items(4) {
+            SkeletonNoteCard(alpha = alpha)
+        }
+    }
+}
+
+@Composable
+private fun SkeletonNoteCard(alpha: Float) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            SkeletonBar(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(18.dp),
+                alpha = alpha
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SkeletonBar(
+                modifier = Modifier
+                    .fillMaxWidth(0.9f)
+                    .height(14.dp),
+                alpha = alpha
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            SkeletonBar(
+                modifier = Modifier
+                    .fillMaxWidth(0.65f)
+                    .height(14.dp),
+                alpha = alpha
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkeletonBar(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(20.dp),
+                    alpha = alpha
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                SkeletonBar(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(12.dp),
+                    alpha = alpha
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonBar(modifier: Modifier, alpha: Float) {
+    Box(
+        modifier = modifier.background(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha),
+            shape = RoundedCornerShape(6.dp)
+        )
+    )
+}
+
+@Composable
+private fun NotesEmptyState(
+    selectedFolder: String?,
+    contentPadding: PaddingValues,
+    onAddNote: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                modifier = Modifier.size(84.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Description,
+                        contentDescription = null,
+                        modifier = Modifier.size(38.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                text = if (selectedFolder == null) "还没有笔记" else "「$selectedFolder」里还没有笔记",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (selectedFolder == null) {
+                    "记录想法、清单或灵感，支持 Markdown 编辑"
+                } else {
+                    "在这个文件夹里新建一篇 Markdown 笔记吧"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(onClick = onAddNote) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (selectedFolder == null) "新建第一篇笔记" else "在此文件夹新建笔记"
+                )
             }
         }
     }
@@ -243,44 +411,49 @@ private fun NotesListContent(
 private fun NoteListItem(
     note: Note,
     showFolder: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    val timeText = remember(note.lastModified) { formatNoteTime(note.lastModified) }
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Text(
                 text = note.title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (showFolder) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = note.folder ?: "未分类",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = " · ",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            if (note.preview.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = formatTime(note.lastModified),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = note.preview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showFolder) {
+                    FolderTag(folder = note.folder ?: "未分类")
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = timeText,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -289,9 +462,46 @@ private fun NoteListItem(
 }
 
 @Composable
-private fun formatTime(timeMillis: Long): String {
-    val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
-    return remember(timeMillis) { formatter.format(Date(timeMillis)) }
+private fun FolderTag(folder: String) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = folder,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 120.dp)
+            )
+        }
+    }
+}
+
+private val timeOfDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun formatNoteTime(timeMillis: Long): String {
+    val zone = ZoneId.systemDefault()
+    val dateTime = Instant.ofEpochMilli(timeMillis).atZone(zone)
+    val today = Instant.now().atZone(zone).toLocalDate()
+    val date = dateTime.toLocalDate()
+    return when {
+        date == today -> "今天 ${dateTime.format(timeOfDayFormatter)}"
+        date == today.minusDays(1) -> "昨天 ${dateTime.format(timeOfDayFormatter)}"
+        date.year == today.year -> "${date.monthValue}月${date.dayOfMonth}日"
+        else -> "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+    }
 }
 
 /**
@@ -385,9 +595,27 @@ private fun NotesScreenPreview() {
                 title = "全部笔记",
                 folders = listOf(NoteFolder("工作"), NoteFolder("生活")),
                 notes = listOf(
-                    Note(title = "未命名笔记", folder = null, lastModified = now, relativePath = "未命名笔记.md"),
-                    Note(title = "周报", folder = "工作", lastModified = now - 3_600_000, relativePath = "工作/周报.md"),
-                    Note(title = "购物清单", folder = "生活", lastModified = now - 7_200_000, relativePath = "生活/购物清单.md")
+                    Note(
+                        title = "未命名笔记",
+                        folder = null,
+                        lastModified = now,
+                        relativePath = "未命名笔记.md",
+                        preview = "记录想法、清单或灵感，支持 Markdown 编辑。"
+                    ),
+                    Note(
+                        title = "周报",
+                        folder = "工作",
+                        lastModified = now - 3_600_000,
+                        relativePath = "工作/周报.md",
+                        preview = "本周完成了笔记列表优化、全文搜索索引设置与 Git 冲突处理。"
+                    ),
+                    Note(
+                        title = "购物清单",
+                        folder = "生活",
+                        lastModified = now - 7_200_000,
+                        relativePath = "生活/购物清单.md",
+                        preview = "牛奶、鸡蛋、面包、咖啡豆"
+                    )
                 )
             ),
             actions = NotesActions()
