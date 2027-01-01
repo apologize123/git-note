@@ -1,4 +1,4 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.settings
 
 import androidx.navigation3.runtime.NavKey
 import com.git.note.data.git.DEFAULT_COMMIT_MESSAGE

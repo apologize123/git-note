@@ -19,6 +19,8 @@ class NotesCoordinator(
 
     fun onPendingOpenHandled() = viewModel.pendingOpenHandled()
 
+    fun onScreenResumed() = viewModel.clearStaleMessageOnResume()
+
     fun onRefresh() = viewModel.refresh()
 
     fun onSyncClick() = viewModel.onSyncClick()

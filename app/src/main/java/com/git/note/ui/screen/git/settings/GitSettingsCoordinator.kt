@@ -1,4 +1,4 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember

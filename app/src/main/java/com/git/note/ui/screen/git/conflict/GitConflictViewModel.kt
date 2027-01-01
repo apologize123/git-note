@@ -1,4 +1,4 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.conflict
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel

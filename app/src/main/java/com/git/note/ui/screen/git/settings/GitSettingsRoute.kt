@@ -1,10 +1,11 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
+import com.git.note.ui.screen.git.conflict.GitConflictDestination
 import org.koin.compose.koinInject
 
 @Composable

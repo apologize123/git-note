@@ -1,4 +1,4 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.git.note.data.git.GitAuthType
 import com.git.note.data.git.GitSyncPhase
 import com.git.note.data.git.GitSyncStatus
+import com.git.note.ui.screen.git.components.GitBackgroundSyncDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

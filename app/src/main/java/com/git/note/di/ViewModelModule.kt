@@ -3,8 +3,8 @@ package com.git.note.di
 import com.git.note.ui.screen.app.AppViewModel
 import com.git.note.ui.screen.editor.EditorViewModel
 import com.git.note.ui.screen.font.FontSettingsViewModel
-import com.git.note.ui.screen.git.GitConflictViewModel
-import com.git.note.ui.screen.git.GitSettingsViewModel
+import com.git.note.ui.screen.git.conflict.GitConflictViewModel
+import com.git.note.ui.screen.git.settings.GitSettingsViewModel
 import com.git.note.ui.screen.index.IndexSettingsViewModel
 import com.git.note.ui.screen.notes.NotesViewModel
 import com.git.note.ui.screen.search.SearchViewModel

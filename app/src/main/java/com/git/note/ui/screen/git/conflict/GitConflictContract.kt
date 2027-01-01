@@ -1,4 +1,4 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.conflict
 
 import androidx.navigation3.runtime.NavKey
 import com.git.note.data.git.GitConflictItem

@@ -1,4 +1,4 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.git.note.data.sync.SyncScheduleSettings
+import com.git.note.ui.screen.git.settings.GitSettingsActions
+import com.git.note.ui.screen.git.settings.GitSettingsState
 
 /** Git 同步页右上角设置按钮打开的「后台同步规则」弹窗。 */
 @Composable

@@ -90,6 +90,14 @@ class GitPreferences(context: Context) {
         }
     }
 
+    /** 切换分支/重建本地仓库后清除旧分支的同步记录，避免旧“同步完成”状态被误用。 */
+    fun clearLastSync() {
+        prefs.edit {
+            remove(KEY_LAST_SYNC_AT)
+            remove(KEY_LAST_MESSAGE)
+        }
+    }
+
     private fun loadConfig(): GitConfig? {
         val url = prefs.getString(KEY_REMOTE_URL, null)?.takeIf { it.isNotBlank() } ?: return null
         val branch = prefs.getString(KEY_BRANCH, null)?.takeIf { it.isNotBlank() }

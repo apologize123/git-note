@@ -9,8 +9,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
 import com.git.note.ui.screen.editor.EditorDestination
-import com.git.note.ui.screen.git.GitConflictDestination
-import com.git.note.ui.screen.git.GitSettingsDestination
+import com.git.note.ui.screen.git.conflict.GitConflictDestination
+import com.git.note.ui.screen.git.settings.GitSettingsDestination
 import com.git.note.ui.screen.search.SearchDestination
 import com.git.note.ui.screen.settings.SettingsDestination
 import org.koin.compose.koinInject
@@ -27,7 +27,9 @@ fun NotesRoute(
     val actions = rememberNotesActions(coordinator)
 
     // 从编辑器/设置页返回时刷新列表（标题、修改时间、存储位置等可能已变化）
+    // 同时清理离开期间残留的旧提示，避免返回列表时误弹“同步完成”等 snackbar
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        coordinator.onScreenResumed()
         coordinator.onRefresh()
     }
 

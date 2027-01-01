@@ -6,7 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.git.note.navigation.AppNavigator
 import com.git.note.ui.screen.font.FontSettingsDestination
-import com.git.note.ui.screen.git.GitSettingsDestination
+import com.git.note.ui.screen.git.settings.GitSettingsDestination
 import com.git.note.ui.screen.index.IndexSettingsDestination
 import com.git.note.ui.screen.toolbar.ToolbarSettingsDestination
 import org.koin.compose.koinInject

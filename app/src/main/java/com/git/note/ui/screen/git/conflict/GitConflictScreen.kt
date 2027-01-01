@@ -1,4 +1,4 @@
-package com.git.note.ui.screen.git
+package com.git.note.ui.screen.git.conflict
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

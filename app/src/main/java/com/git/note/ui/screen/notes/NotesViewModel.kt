@@ -97,6 +97,13 @@ class NotesViewModel(
         _stateFlow.update { it.copy(pendingSyncNav = null) }
     }
 
+    /** 返回笔记列表时清理离开期间残留的一次性提示，避免旧的“同步完成”等提示再次弹出。 */
+    fun clearStaleMessageOnResume() {
+        if (_stateFlow.value.message != null) {
+            _stateFlow.update { it.copy(message = null) }
+        }
+    }
+
     /** 重新读取文件夹和当前文件夹下的笔记列表 */
     fun refresh() {
         val selectedFolder = _stateFlow.value.selectedFolder

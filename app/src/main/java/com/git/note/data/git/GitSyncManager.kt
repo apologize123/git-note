@@ -110,6 +110,8 @@ class GitSyncManager(
                 ensureRecovered()
                 if (shouldResetRepo) {
                     git.deinit()
+                    // 旧分支的同步时间与“同步完成”消息不再适用于新分支
+                    credentials.clearLastSync()
                 }
                 val config = GitConfig(
                     remoteUrl = url,
@@ -143,6 +145,8 @@ class GitSyncManager(
                     autoSyncOnSave = autoSyncOnSave,
                     phase = GitSyncPhase.SYNCING,
                     error = null,
+                    lastSyncAt = if (shouldResetRepo) null else status.value.lastSyncAt,
+                    lastMessage = if (shouldResetRepo) null else status.value.lastMessage,
                 )
                 git.init(branchName, identityName(config), identityEmail(config))
                 git.configureRemote(url, branchName)
